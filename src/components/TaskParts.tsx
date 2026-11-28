@@ -127,10 +127,14 @@ export function TaskForm({ task, projects, preset, onFocus }: {
         <div className="chips tight">
           {DURATIONS.map((d) => <button key={d} type="button" className={`chip${duration === d ? " on" : ""}`} onClick={() => setDuration(duration === d ? null : d)}>{durationLabel(d)}</button>)}
         </div>
-        <div className="row">
-          <input type="text" inputMode="numeric" className="mininput" value={duration ?? ""} placeholder={String(DEFAULT_MIN)}
-            onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 3)); setDuration(n || null); }} aria-label="Dauer in Minuten" />
-          <span className="hint" style={{ margin: 0 }}>Minuten{duration ? "" : ` – ohne Angabe rechnet der Tagesablauf mit ${DEFAULT_MIN} min`}</span>
+        <div className="row durrow">
+          <label className="durpick">
+            <small>Dauer (Std:Min)</small>
+            <input type="time" value={duration ? `${String(Math.floor(duration / 60)).padStart(2, "0")}:${String(duration % 60).padStart(2, "0")}` : ""}
+              onChange={(e) => { const [h, m] = e.target.value.split(":").map(Number); const n = (h || 0) * 60 + (m || 0); setDuration(n || null); }} aria-label="Dauer in Stunden und Minuten" />
+          </label>
+          <span className="hint" style={{ margin: 0 }}>{duration ? `= ${durationLabel(duration)}` : `Ohne Angabe rechnet der Tagesablauf mit ${DEFAULT_MIN} min`}</span>
+          {duration && <button type="button" className="linkbtn" onClick={() => setDuration(null)}>Entfernen</button>}
         </div>
       </div>
 

@@ -119,8 +119,25 @@ export function Money({ cents, className, signed }: { cents: number; className?:
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [cents]);
-  const text = euro(shown);
-  return <span className={className}>{signed && shown > 0 ? "+" : ""}{text}</span>;
+  return <span className={className}><Amount cents={shown} signed={signed} /></span>;
+}
+
+/**
+ * Betrag mit kleineren Cents. Sehr lange Beträge werden etwas kleiner gesetzt,
+ * damit sie auf dem iPhone nicht umbrechen.
+ */
+export function Amount({ cents, signed }: { cents: number; signed?: boolean }) {
+  const text = (signed && cents > 0 ? "+" : "") + euro(cents);
+  const cut = text.lastIndexOf(",");
+  const main = cut > 0 ? text.slice(0, cut) : text;
+  const rest = cut > 0 ? text.slice(cut) : "";
+  const len = main.length;
+  const scale = len >= 10 ? 0.74 : len >= 8 ? 0.86 : 1;
+  return (
+    <span className="amount" style={scale < 1 ? { fontSize: `${scale}em` } : undefined}>
+      {main}<span className="cents">{rest}</span>
+    </span>
+  );
 }
 
 /** Ring-Diagramm, dessen Segmente sich beim Erscheinen aufbauen. */

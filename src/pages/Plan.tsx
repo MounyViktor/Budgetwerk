@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PlanForm, SpendForm, useSaveNow } from "../components/Forms";
-import { cardDue, groupSums, isCardItem, monthSummary, outlook, periodOf, type Outlook } from "../lib/budget";
+import { cardDue, groupSums, isCardItem, monthSummary, periodOf } from "../lib/budget";
 import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { copyPlan, deleteBooking, deletePlanItem, saveGroupName, settleCard, undoSaving } from "../lib/store";
@@ -29,7 +29,6 @@ export function PlanPage() {
   const saves = items.filter((p) => p.type === "sparen");
   const spends = items.filter((p) => p.type === "ausgabe");
   const acc = (id: number | null) => accounts.find((a) => a.id === id);
-  const view = outlook({ accounts, recurring, plan, bookings, month, payday, startDate: data.settings.start_date ?? null, done: data.done });
   const gsums = groupSums(plan, bookings, month, groups).filter((g) => g.name || g.items > 1);
   const cards = accounts.filter((a) => a.kind === "kredit");
   /** Was zu einem Posten per Kreditkarte bezahlt wurde */
@@ -82,32 +81,6 @@ export function PlanPage() {
           </div>
         </div>
       )}
-
-      <div className="spread"><h2>Sparen</h2><button className="small onbgbtn" onClick={() => setSheet({ kind: "form", type: "sparen" })}>＋ Sparrate</button></div>
-      {!saves.length && <Empty icon="🐷" title="Noch keine Sparrate">Lege fest, wie viel diesen Monat aufs Sparkonto geht.</Empty>}
-      {saves.map((p, i) => {
-        const to = acc(p.target_account_id);
-        const from = acc(p.account_id);
-        return (
-          <div key={p.id} className={`card planitem save${p.done ? " done" : ""}`} style={{ animationDelay: `${i * 60}ms` }}>
-            <button type="button" className="rowbtn" onClick={() => setSheet({ kind: "form", type: "sparen", item: p })}>
-              <span className="emoji">{p.emoji}</span>
-              <span className="grow"><strong>{p.name}</strong><br /><span className="muted small">{from ? `${from.name} → ` : ""}{to?.name ?? "Sparkonto fehlt"}</span></span>
-              <b>{euro(p.amount_cents)}</b>
-            </button>
-            <div className="spread">
-              {to && <span className="row nowrap small muted"><BankLogo id={to.bank} size={22} /> {euro(to.balance_cents)}{to.goal_cents ? ` von ${euro(to.goal_cents)}` : ""}</span>}
-              {p.done
-                ? <span className="row nowrap"><span className="badge ok">✓ umgebucht</span>
-                    <button className="small ghost undo" disabled={busy} onClick={() => {
-                      if (!window.confirm(`Sparrate „${p.name}“ zurücknehmen? Das Geld wird zurückgebucht.`)) return;
-                      void run(async () => { await undoSaving(p); return "Sparrate zurückgenommen."; });
-                    }}>↶</button></span>
-                : <button className="small" disabled={busy || !to} onClick={(e) => { void saveNow(p, e.currentTarget); }}>Jetzt umbuchen</button>}
-            </div>
-          </div>
-        );
-      })}
 
       <div className="spread"><h2>Ausgaben</h2><button className="small onbgbtn" onClick={() => setSheet({ kind: "form", type: "ausgabe" })}>＋ Posten</button></div>
       {s.cardCarry > 0 && (
@@ -199,9 +172,32 @@ export function PlanPage() {
         </>
       )}
 
-      <h2 className="withsub">Pro Konto<small>Kontostand minus alles, was diesen Monat noch geplant oder fällig ist</small></h2>
-      {view.rows.map((r) => <OutlookCard key={r.account?.id ?? "none"} o={r} />)}
-      {view.rows.length > 1 && <OutlookCard o={view.total} totalLabel="Alle Geldmittel" />}
+      <div className="spread"><h2>Sparen</h2><button className="small onbgbtn" onClick={() => setSheet({ kind: "form", type: "sparen" })}>＋ Sparrate</button></div>
+      {!saves.length && <Empty icon="🐷" title="Noch keine Sparrate">Lege fest, wie viel diesen Monat aufs Sparkonto geht.</Empty>}
+      {saves.map((p, i) => {
+        const to = acc(p.target_account_id);
+        const from = acc(p.account_id);
+        return (
+          <div key={p.id} className={`card planitem save${p.done ? " done" : ""}`} style={{ animationDelay: `${i * 60}ms` }}>
+            <button type="button" className="rowbtn" onClick={() => setSheet({ kind: "form", type: "sparen", item: p })}>
+              <span className="emoji">{p.emoji}</span>
+              <span className="grow"><strong>{p.name}</strong><br /><span className="muted small">{from ? `${from.name} → ` : ""}{to?.name ?? "Sparkonto fehlt"}</span></span>
+              <b>{euro(p.amount_cents)}</b>
+            </button>
+            <div className="spread">
+              {to && <span className="row nowrap small muted"><BankLogo id={to.bank} size={22} /> {euro(to.balance_cents)}{to.goal_cents ? ` von ${euro(to.goal_cents)}` : ""}</span>}
+              {p.done
+                ? <span className="row nowrap"><span className="badge ok">✓ umgebucht</span>
+                    <button className="small ghost undo" disabled={busy} onClick={() => {
+                      if (!window.confirm(`Sparrate „${p.name}“ zurücknehmen? Das Geld wird zurückgebucht.`)) return;
+                      void run(async () => { await undoSaving(p); return "Sparrate zurückgenommen."; });
+                    }}>↶</button></span>
+                : <button className="small" disabled={busy || !to} onClick={(e) => { void saveNow(p, e.currentTarget); }}>Jetzt umbuchen</button>}
+            </div>
+          </div>
+        );
+      })}
+
 
       <Sheet open={sheet?.kind === "group"} onClose={() => setSheet(null)} title={sheet?.kind === "group" ? `Gruppe ${sheet.emoji}` : ""}>
         {sheet?.kind === "group" && <GroupForm emoji={sheet.emoji} name={sheet.name} />}
@@ -221,25 +217,6 @@ export function PlanPage() {
       <Sheet open={sheet?.kind === "spend"} onClose={() => setSheet(null)} title={sheet?.kind === "spend" ? `${sheet.item.emoji} ${sheet.item.name}` : ""}>
         {sheet?.kind === "spend" && <SpendForm accounts={accounts} item={sheet.item} left={sheet.item.amount_cents - (s.spentByPlan[sheet.item.id] ?? 0)} />}
       </Sheet>
-    </div>
-  );
-}
-
-function OutlookCard({ o, totalLabel }: { o: Outlook; totalLabel?: string }) {
-  const line = (label: string, v: number, sign: "+" | "−") => v > 0 && <div className="flowrow sub"><span>{sign} {label}</span><span>{sign}{euro(v)}</span></div>;
-  return (
-    <div className={`card outlook${totalLabel ? " total" : ""}`}>
-      <div className="spread">
-        <span className="row nowrap">{o.account && <BankLogo id={o.account.bank} size={32} />}<strong>{totalLabel ?? o.account?.name ?? "Ohne Konto"}</strong></span>
-        <span className="muted small">{euro(o.balance)}</span>
-      </div>
-      {line("Einnahmen erwartet", o.incomeDue, "+")}
-      {line("Fixkosten noch fällig", o.fixDue, "−")}
-      {line("Geplante Ausgaben offen", o.spendOpen, "−")}
-      {line("Sparen offen", o.saveOpen, "−")}
-      {line("Kreditkarte ausgleichen", o.cardDue, "−")}
-      {o.cardNext > 0 && <div className="flowrow sub info"><span>💳 Kreditkarte nächsten Monat</span><span>{euro(o.cardNext)}</span></div>}
-      <div className="flowrow total"><span>Übrig</span><b className={o.free < 0 ? "neg" : ""}>{euro(o.free)}</b></div>
     </div>
   );
 }

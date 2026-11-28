@@ -113,7 +113,7 @@ export function Home() {
             </ul>
           </div>
         )}
-        <Link to="/planen" className="btn secondary small wide" style={{ marginTop: 12 }}>Zum Plan und pro Konto ›</Link>
+        <Link to="/planen" className="btn secondary small wide" style={{ marginTop: 12 }}>Zum Plan ›</Link>
       </div>
       {mode === "gesamt" && o.free < 0 && <div className="notice warn">Nach allem Geplanten fehlen {euro(-o.free)} auf deinen Konten.</div>}
       {mode === "gehalt" && s.rest < 0 && <div className="notice warn">Du hast {euro(-s.rest)} mehr verplant, als frei ist.</div>}

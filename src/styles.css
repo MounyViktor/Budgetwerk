@@ -556,3 +556,16 @@ button.undo { font-size: 18px; min-height: 34px; padding: 2px 8px; color: var(--
 .legend li.info b { font-weight: 500; }
 .planitem.carry { background: linear-gradient(135deg, rgba(230, 242, 255, .95), rgba(252, 253, 255, .9)); border-left: 5px solid #4AA8FF; }
 .planitem.carry .emoji { background: rgba(74, 168, 255, .18); }
+
+/* Beträge: Cents kleiner, kein Umbruch */
+.amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.amount .cents { font-size: .58em; letter-spacing: 0; margin-left: .04em; opacity: .85; vertical-align: .05em; }
+.stat, .bankcard .bal, h1.worth, .donut-center strong, .flowrow.total b { overflow-wrap: normal; white-space: nowrap; }
+.stats .card { min-width: 0; overflow: hidden; }
+
+.durrow { align-items: flex-end; }
+.durpick { margin: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+.durpick small { font-size: 12px; color: var(--muted); }
+.durpick input[type=time] { width: 130px; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); color: var(--ink);
+  font: inherit; font-size: 20px; font-weight: 600; text-align: center; -webkit-appearance: none; appearance: none; font-variant-numeric: tabular-nums; }
+.durpick input[type=time]::-webkit-calendar-picker-indicator { display: none; }
