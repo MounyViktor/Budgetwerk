@@ -7,6 +7,7 @@ import { bookRecurringNow, deleteRecurring, saveRecurring, saveSettings } from "
 import type { Recurring } from "../lib/types";
 import { BankLogo, Empty, Link, Money, Sheet, useAction, useData } from "../ui";
 import { COLORS } from "./Home";
+import { PlanTabs } from "./Plan";
 
 export function FixedPage() {
   const data = useData(loadAll);
@@ -23,7 +24,7 @@ export function FixedPage() {
   const cats = [...new Set(fixed.map((f) => f.category))];
 
   if (!accounts.length) {
-    return <div className="stagger"><h1>Fix</h1><Empty icon="🏦" title="Zuerst ein Konto anlegen">Gehalt und Fixkosten brauchen ein Konto. <Link to="/konten">Zu den Konten</Link></Empty></div>;
+    return <div className="stagger"><h1>Planen</h1><PlanTabs active="fix" /><Empty icon="🏦" title="Zuerst ein Konto anlegen">Gehalt und Fixkosten brauchen ein Konto. <Link to="/konten">Zu den Konten</Link></Empty></div>;
   }
 
   const statusText = (r: Recurring) => {
@@ -73,7 +74,8 @@ export function FixedPage() {
 
   return (
     <div className="stagger">
-      <h1>Fix</h1>
+      <h1>Planen</h1>
+      <PlanTabs active="fix" />
       <div className="card flow">
         <div className="muted small" style={{ marginBottom: 4 }}>{monthLabel(month)} · {dateLabel(period.start)} – {dateLabel(period.end)}</div>
         <div className="flowrow"><span>Einnahmen</span><b className="pos"><Money cents={s.income} /></b></div>

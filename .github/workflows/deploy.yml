@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Täglich neu bauen, damit Änderungen an Teilewerk auch ohne Push hier ankommen.
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -25,6 +28,14 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      # Teilewerk mitbauen und unter ./teilewerk/ einbetten
+      - name: Teilewerk bauen
+        run: |
+          git clone --depth 1 https://github.com/MounyViktor/Teilewerk.git ../teilewerk
+          cd ../teilewerk
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          npm run build
+          cp -r dist "$GITHUB_WORKSPACE/dist/teilewerk"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

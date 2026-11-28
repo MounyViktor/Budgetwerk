@@ -20,6 +20,12 @@ Keine Bankverbindung: Konten werden von Hand angelegt, alle Daten bleiben auf de
 - Animationen: zählende Beträge, Ring-Diagramm, kippende Kontokarten mit Glanz, Blätter von unten, Konfetti beim Sparen.
   Mit „Bewegung reduzieren“ in iOS werden sie abgeschaltet.
 
+## Teilewerk in Budgetwerk
+
+Teilewerk wird beim Build aus dem Repo MounyViktor/Teilewerk mitgebaut und unter `./teilewerk/` eingebettet
+(Start → Teilewerk oder Mehr → Teilewerk, Vollbild mit eigener Navigation). Es nutzt eigene Daten im Browser,
+getrennt von Budgetwerk. Der Build läuft bei jedem Push und täglich, damit Änderungen an Teilewerk ankommen.
+
 ## Bank-Logos
 
 Die Banken erscheinen als farbige Abzeichen in den Markenfarben. Echte Logos lassen sich einsetzen:

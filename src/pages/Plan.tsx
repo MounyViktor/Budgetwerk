@@ -44,6 +44,7 @@ export function PlanPage() {
   return (
     <div className="stagger">
       <h1>Planen</h1>
+      <PlanTabs active="budget" />
       <div className="monthnav">
         <button className="ghost" onClick={() => shift(-1)} aria-label="Vormonat">‹</button>
         <strong key={month} className={`slide-${dir}`}>{monthLabel(month)}<small>{dateLabel(period.start)} – {dateLabel(period.end)}</small></strong>
@@ -274,5 +275,15 @@ function PlanSpends({ list, accName, busy, onUndo, onAdd, onEdit }: {
         </div>
       ))}
     </>
+  );
+}
+
+/** Umschalter zwischen Monatsplan und Einnahmen/Fixkosten (beide unter „Planen“). */
+export function PlanTabs({ active }: { active: "budget" | "fix" }) {
+  return (
+    <div className="seg onbgseg plantabs">
+      <a href="#/planen" className={active === "budget" ? "on" : ""}>Monatsplan</a>
+      <a href="#/fix" className={active === "fix" ? "on" : ""}>Gehalt & Fixkosten</a>
+    </div>
   );
 }

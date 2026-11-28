@@ -79,6 +79,8 @@ export function Home() {
         <button className="slide addcard" onClick={() => setNewAcc(true)}><span>＋</span>Konto</button>
       </div>
 
+      <QuickLinks />
+
       <TodayCard />
 
       <h2 className="withsub">{monthLabel(month)}<small>{dateLabel(period.start)} – {dateLabel(period.end)}</small></h2>
@@ -148,6 +150,26 @@ export function Home() {
         </>
       )}
       <Sheet open={newAcc} onClose={() => setNewAcc(false)} title="Neues Konto"><AccountForm accounts={accounts} /></Sheet>
+    </div>
+  );
+}
+
+/** Schnellzugriffe für alles, was nicht unten in der Leiste steht */
+export function QuickLinks() {
+  const items = [
+    { to: "/konten", label: "Konten", icon: "🏦" },
+    { to: "/bargeld", label: "Bargeld", icon: <img src="./banks/bargeld.png" alt="" /> },
+    { to: "/fix", label: "Fixkosten", icon: "🔁" },
+    { to: "/teilewerk", label: "Teilewerk", icon: <img src="./teilewerk/icon-192.png" alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> },
+  ];
+  return (
+    <div className="quicklinks">
+      {items.map((x) => (
+        <a key={x.to} href={`#${x.to}`} className="ql">
+          <span className="qlicon">{x.icon}</span>
+          <span>{x.label}</span>
+        </a>
+      ))}
     </div>
   );
 }
