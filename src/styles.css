@@ -586,3 +586,8 @@ button.undo { font-size: 18px; min-height: 34px; padding: 2px 8px; color: var(--
 .flow-time input.fixed { color: var(--mint); }
 .flow-step.now .flow-time input:first-child { background: var(--mint); color: var(--ink); }
 .fixtag { color: var(--mint-dark); font-weight: 600; }
+
+.recrow { border-bottom: 1px solid var(--line); }
+.list > .recrow:last-child { border-bottom: 0; }
+.recrow > .listrow { border-bottom: 0; }
+.rebookline { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 0 0 10px 42px; margin-top: -4px; }

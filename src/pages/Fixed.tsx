@@ -31,36 +31,42 @@ export function FixedPage() {
     if (!r.active) return "pausiert";
     if (st.kind === "nicht") return `fällig im ${MONTHS[(r.month_of_year ?? 1) - 1]}`;
     if (st.kind === "gebucht") return `✓ gebucht ${dateLabel(st.date!)}`;
-    if (st.kind === "kontostand") return "✓ schon im Kontostand";
+    if (st.kind === "kontostand") return "✓ im Kontostand";
     return `fällig ${dateLabel(st.date!)}`;
   };
 
   const row = (r: Recurring) => {
     const a = accounts.find((x) => x.id === r.account_id);
+    const st = recurringStatus(r, month, payday, settings.start_date ?? null, done);
+    const canRebook = r.active && st.kind === "kontostand" && a;
     return (
-      <div key={r.id} className={`listrow${r.active ? "" : " inactive"}`}>
-        <button type="button" className="rowbtn" onClick={() => setSheet({ type: r.type, item: r })}>
-          {a && <BankLogo id={a.bank} size={32} />}
-          <span><strong>{r.name}</strong>{isYearly(r) && <span className="badge tiny">jährlich</span>}<br /><span className="muted small">{statusText(r)} · {a?.name ?? "Konto fehlt"}</span></span>
-        </button>
-        {(() => {
-          const st = recurringStatus(r, month, payday, settings.start_date ?? null, done);
-          if (!r.active || st.kind !== "kontostand" || !a) return null;
-          return <button type="button" className="small secondary rebook" disabled={busy} onClick={() => {
-            if (!window.confirm(`${r.name} (${euro(r.amount_cents)}) jetzt auf ${a.name} buchen? Nur nötig, wenn es noch nicht im Kontostand steckt.`)) return;
-            void run(async () => { await bookRecurringNow(r, month, st.date!); return `${r.name} gebucht.`; });
-          }}>Nachbuchen</button>;
-        })()}
-        <span className="row nowrap">
-          <span className="amt">
-            <b className={r.type === "einnahme" ? "pos" : ""}>{r.type === "einnahme" ? "+" : "−"}{euro(r.amount_cents)}</b>
-            {isYearly(r) && <small className="muted">{euro(Math.round(r.amount_cents / 12))}/Monat</small>}
+      <div key={r.id} className={`recrow${r.active ? "" : " inactive"}`}>
+        <div className="listrow">
+          <button type="button" className="rowbtn" onClick={() => setSheet({ type: r.type, item: r })}>
+            {a && <BankLogo id={a.bank} size={32} />}
+            <span className="grow"><strong>{r.name}</strong>{isYearly(r) && <span className="badge tiny">jährlich</span>}<br />
+              <span className="muted small">{statusText(r)} · {a?.name ?? "Konto fehlt"}</span></span>
+          </button>
+          <span className="row nowrap">
+            <span className="amt">
+              <b className={r.type === "einnahme" ? "pos" : ""}>{r.type === "einnahme" ? "+" : "−"}{euro(r.amount_cents)}</b>
+              {isYearly(r) && <small className="muted">{euro(Math.round(r.amount_cents / 12))}/Monat</small>}
+            </span>
+            <label className="switch" title={r.active ? "Aktiv" : "Pausiert"}>
+              <input type="checkbox" checked={r.active} onChange={() => run(() => saveRecurring({ ...r, active: !r.active }))} />
+              <span />
+            </label>
           </span>
-          <label className="switch" title={r.active ? "Aktiv" : "Pausiert"}>
-            <input type="checkbox" checked={r.active} onChange={() => run(() => saveRecurring({ ...r, active: !r.active }))} />
-            <span />
-          </label>
-        </span>
+        </div>
+        {canRebook && (
+          <div className="rebookline">
+            <span className="muted small">Noch nicht auf dem Konto?</span>
+            <button type="button" className="small secondary rebook" disabled={busy} onClick={() => {
+              if (!window.confirm(`${r.name} (${euro(r.amount_cents)}) jetzt auf ${a!.name} buchen? Nur nötig, wenn es noch nicht im Kontostand steckt.`)) return;
+              void run(async () => { await bookRecurringNow(r, month, st.date!); return `${r.name} gebucht.`; });
+            }}>Nachbuchen</button>
+          </div>
+        )}
       </div>
     );
   };
