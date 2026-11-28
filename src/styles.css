@@ -591,3 +591,23 @@ button.undo { font-size: 18px; min-height: 34px; padding: 2px 8px; color: var(--
 .list > .recrow:last-child { border-bottom: 0; }
 .recrow > .listrow { border-bottom: 0; }
 .rebookline { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 0 0 10px 42px; margin-top: -4px; }
+
+/* Ausgaben kompakt, aufklappbar */
+.compactlist { padding: 2px 14px; }
+.citem { border-bottom: 1px solid var(--line); }
+.citem:last-child { border-bottom: 0; }
+.crow { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 0; cursor: pointer; }
+.crow:active { opacity: .7; }
+.cemoji { width: 34px; height: 34px; border-radius: 10px; background: var(--soft); display: grid; place-items: center; font-size: 18px; flex: 0 0 auto; }
+.cname { display: block; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccmark { margin-left: 6px; font-size: 12px; }
+.cbar { display: block; height: 4px; border-radius: 9px; background: var(--soft); margin-top: 6px; overflow: hidden; }
+.cbar span { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--violet), var(--mint)); transition: width .8s var(--ease); }
+.cbar span.over { background: var(--neg); }
+.camt { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.camt b { font-size: 15px; font-weight: 600; }
+.camt small { font-size: 11.5px; color: var(--muted); }
+.chev { color: var(--muted); font-size: 20px; transition: transform .25s var(--ease); }
+.citem.open .chev { transform: rotate(90deg); }
+.cdetail { padding: 0 0 12px 44px; animation: rise .3s var(--ease) both; }
+.cdetail .banklogo { vertical-align: -3px; }

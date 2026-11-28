@@ -15,6 +15,7 @@ export function PlanPage() {
   const [picked, setMonth] = useState<string | null>(null);
   const [dir, setDir] = useState<"l" | "r">("r");
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   const { busy, run } = useAction();
   const saveNow = useSaveNow();
   if (!data) return null;
@@ -95,33 +96,46 @@ export function PlanPage() {
         </div>
       )}
       {!spends.length && items.length > 0 && <Empty icon="🛒" title="Keine Ausgaben geplant">Lebensmittel, Tanken, Freizeit …</Empty>}
-      {spends.map((p, i) => {
-        const spent = s.spentByPlan[p.id] ?? 0;
-        const left = p.amount_cents - spent;
-        const from = acc(p.account_id);
-        const card = viaCard(p.id);
-        return (
-          <div key={p.id} className="card planitem" style={{ animationDelay: `${i * 60}ms` }}>
-            <button type="button" className="rowbtn" onClick={() => setSheet({ kind: "form", type: "ausgabe", item: p })}>
-              <span className="emoji">{p.emoji}{from && <span className="emoji-bank"><BankLogo id={from.bank} size={18} /></span>}</span>
-              <span className="grow"><strong>{p.name}</strong><br />
-                <span className={`small ${left < 0 ? "neg" : "muted"}`}>{left >= 0 ? `noch ${euro(left)}` : `${euro(-left)} drüber`}{from ? ` · ${from.name}` : ""}</span>
-                {!from && <><br /><span className="small neg">Konto fehlt – antippen und wählen</span></>}
-                {isCardItem(p, accounts)
-                  ? <><br /><span className="small cardnote">💳 Kreditkarte · zählt im {nextLabel}</span></>
-                  : card > 0 && <><br /><span className="small cardnote">💳 {euro(card)} per Kreditkarte</span></>}
-              </span>
-              <b>{euro(spent)} <span className="muted small">/ {euro(p.amount_cents)}</span></b>
-            </button>
-            <Bar value={spent} max={p.amount_cents} over={left < 0} />
-            <PlanSpends list={bookings.filter((b) => b.plan_id === p.id && b.kind === "plan")} accName={(id) => acc(id)?.name ?? "–"}
-              busy={busy} onUndo={(b) => {
-                if (!window.confirm(`Ausgabe „${b.note}“ über ${euro(-b.amount_cents)} rückgängig machen? Der Betrag kommt zurück aufs Konto.`)) return;
-                void run(async () => { await deleteBooking(b.id); return "Ausgabe rückgängig gemacht."; });
-              }} onAdd={() => setSheet({ kind: "spend", item: p })} />
-          </div>
-        );
-      })}
+      {spends.length > 0 && (
+        <div className="card list compactlist">
+          {spends.map((p) => {
+            const spent = s.spentByPlan[p.id] ?? 0;
+            const left = p.amount_cents - spent;
+            const from = acc(p.account_id);
+            const card = viaCard(p.id);
+            const isOpen = openId === p.id;
+            const cc = isCardItem(p, accounts);
+            return (
+              <div key={p.id} className={`citem${isOpen ? " open" : ""}`}>
+                <button type="button" className="crow" onClick={() => setOpenId(isOpen ? null : p.id)} aria-expanded={isOpen}>
+                  <span className="cemoji">{p.emoji}</span>
+                  <span className="grow">
+                    <span className="cname">{p.name}{cc && <span className="ccmark" title="Kreditkarte">💳</span>}{!from && <span className="neg small"> · Konto fehlt</span>}</span>
+                    <span className="cbar"><span className={left < 0 ? "over" : ""} style={{ width: `${Math.min(100, p.amount_cents ? (spent / p.amount_cents) * 100 : 0)}%` }} /></span>
+                  </span>
+                  <span className="camt"><b className={left < 0 ? "neg" : ""}>{euro(spent)}</b><small>/ {euro(p.amount_cents)}</small></span>
+                  <span className="chev" aria-hidden="true">›</span>
+                </button>
+                {isOpen && (
+                  <div className="cdetail">
+                    <div className="muted small">
+                      {left >= 0 ? `Noch ${euro(left)} übrig` : `${euro(-left)} drüber`}
+                      {from && <> · <BankLogo id={from.bank} size={16} /> {from.name}</>}
+                    </div>
+                    {cc ? <div className="small cardnote">💳 Kreditkarte · zählt im {nextLabel}</div>
+                      : card > 0 && <div className="small cardnote">💳 {euro(card)} per Kreditkarte bezahlt</div>}
+                    <PlanSpends list={bookings.filter((b) => b.plan_id === p.id && b.kind === "plan")} accName={(id) => acc(id)?.name ?? "–"}
+                      busy={busy} onUndo={(b) => {
+                        if (!window.confirm(`Ausgabe „${b.note}“ über ${euro(-b.amount_cents)} rückgängig machen? Der Betrag kommt zurück aufs Konto.`)) return;
+                        void run(async () => { await deleteBooking(b.id); return "Ausgabe rückgängig gemacht."; });
+                      }} onAdd={() => setSheet({ kind: "spend", item: p })} onEdit={() => setSheet({ kind: "form", type: "ausgabe", item: p })} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {cards.length > 0 && (
         <>
@@ -237,8 +251,8 @@ function GroupForm({ emoji, name }: { emoji: string; name: string }) {
   );
 }
 
-function PlanSpends({ list, accName, busy, onUndo, onAdd }: {
-  list: Booking[]; accName: (id: number) => string; busy: boolean; onUndo: (b: Booking) => void; onAdd: () => void;
+function PlanSpends({ list, accName, busy, onUndo, onAdd, onEdit }: {
+  list: Booking[]; accName: (id: number) => string; busy: boolean; onUndo: (b: Booking) => void; onAdd: () => void; onEdit?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -247,7 +261,10 @@ function PlanSpends({ list, accName, busy, onUndo, onAdd }: {
         {list.length > 0
           ? <button type="button" className="linkbtn spends-toggle" onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {list.length} {list.length === 1 ? "Ausgabe" : "Ausgaben"}</button>
           : <span />}
-        <button className="small secondary" onClick={onAdd}>− Ausgabe erfassen</button>
+        <span className="row nowrap">
+          {onEdit && <button className="small ghost" onClick={onEdit} aria-label="Posten bearbeiten">✎</button>}
+          <button className="small" onClick={onAdd}>− Ausgabe erfassen</button>
+        </span>
       </div>
       {open && list.map((b) => (
         <div key={b.id} className="spendrow">
