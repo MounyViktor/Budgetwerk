@@ -137,7 +137,7 @@ export function groupOpen(tasks: Task[], today: string): Section[] {
 /** Angenommene Dauer, wenn bei einer Aufgabe keine eingetragen ist */
 export const DEFAULT_MIN = 30;
 
-export interface Slot { task: Task; start: number; end: number; estimated: boolean }
+export interface Slot { task: Task; start: number; end: number; estimated: boolean; fixed: boolean }
 
 /** Aufgaben eines Tages in der gespeicherten Reihenfolge; neue hinten, nach Priorität. */
 export function orderDay(tasks: Task[], order: number[]): Task[] {
@@ -151,13 +151,17 @@ export function orderDay(tasks: Task[], order: number[]): Task[] {
   });
 }
 
-/** Rechnet Beginn und Ende hintereinander ab der Startzeit (Minuten seit Mitternacht). */
+/**
+ * Beginn und Ende je Aufgabe: Hat eine Aufgabe eine eigene Startzeit, gilt die.
+ * Sonst schließt sie an die vorherige an (die erste ab startMin).
+ */
 export function scheduleDay(tasks: Task[], startMin: number): Slot[] {
   let t = startMin;
   return tasks.map((task) => {
     const d = task.duration_min || DEFAULT_MIN;
-    const slot = { task, start: t, end: t + d, estimated: !task.duration_min };
-    t += d;
+    const start = task.time ? minutesOf(task.time) : t;
+    const slot = { task, start, end: start + d, estimated: !task.duration_min, fixed: Boolean(task.time) };
+    t = start + d;
     return slot;
   });
 }

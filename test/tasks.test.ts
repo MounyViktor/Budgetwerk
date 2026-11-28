@@ -42,6 +42,10 @@ describe("Tagesablauf", () => {
     const s = scheduleDay(list, 9 * 60);
     expect(s.map((x) => [x.start, x.end, x.estimated])).toEqual([[540, 555, false], [555, 615, false], [615, 645, true]]);
   });
+  it("nimmt eigene Von-Zeiten und schließt danach an", () => {
+    const s = scheduleDay([task({ id: 1, duration_min: 60 }), task({ id: 2, time: "14:00", duration_min: 90 }), task({ id: 3, duration_min: 15 })], 9 * 60);
+    expect(s.map((x) => [x.start, x.end, x.fixed])).toEqual([[540, 600, false], [840, 930, true], [930, 945, false]]);
+  });
   it("gruppiert offene Aufgaben", () => {
     const s = groupOpen([task({ id: 1, date: "2026-11-20" }), task({ id: 2 }), task({ id: 3, date: null }), task({ id: 4, done: true })], TODAY);
     expect(s.map((x) => x.key)).toEqual(["ueber", "heute", "ohne"]);

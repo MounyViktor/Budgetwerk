@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 
 import { createPortal } from "react-dom";
 import { Check, FocusTimer, longDate, PRIO, ProjectForm, TaskForm, TaskRow, useToggle } from "../components/TaskParts";
 import { dateLabel, today } from "../lib/format";
-import { clearDone, getDayPlan, loadTasks, moveTasks, projectByName, saveDayPlan, saveTask, toggleTask, type NewTask } from "../lib/store";
+import { clearDone, getDayPlan, loadTasks, moveTasks, patchTask, projectByName, saveDayPlan, saveTask, toggleTask, type NewTask } from "../lib/store";
 import { addDays, DEFAULT_MIN, durationLabel, groupOpen, minutesOf, nowRounded, orderDay, parseQuick, plannedMinutes, scheduleDay, sortTasks, timeOf, weekday, WEEKDAYS } from "../lib/tasks";
 import type { Project, Task } from "../lib/types";
 import { Bar, Empty, Sheet, useAction, useData } from "../ui";
@@ -141,8 +141,8 @@ function DayFlow({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
   const done = ofDay.filter((t) => t.done).sort((a, b) => (a.completed_at ?? "").localeCompare(b.completed_at ?? ""));
   const overdue = isToday ? tasks.filter((t) => !t.done && t.date && t.date < t0).sort(sortTasks) : [];
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const floating = !plan.start; // ohne feste Startzeit: heute ab jetzt, sonst ab 9 Uhr
-  const startMin = plan.start ? minutesOf(plan.start) : isToday ? nowRounded(now) : 9 * 60;
+  // Erste Aufgabe ohne eigene Zeit: heute ab jetzt, an anderen Tagen ab 9 Uhr
+  const startMin = isToday ? nowRounded(now) : 9 * 60;
   const slots = scheduleDay(open, startMin);
   const endMin = slots.length ? slots[slots.length - 1].end : startMin;
   const go = (d: string) => { setDir(d > day ? "r" : "l"); setDay(d); };
@@ -164,27 +164,10 @@ function DayFlow({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
         <button className="ghost" onClick={() => go(addDays(day, 1))} aria-label="Nächster Tag">›</button>
       </div>
 
-      <div className={`card daycard slide-${dir}`} key={day}>
-        <div className="dayrange">
-          <label className="timebox">
-            <small>Start</small>
-            <input type="time" value={timeOf(startMin)} onChange={(e) => e.target.value && void run(() => saveDayPlan(day, { start: e.target.value }))} aria-label="Startzeit" />
-          </label>
-          <span className="arrow" aria-hidden="true">→</span>
-          <div className="timebox end"><small>Fertig um</small><b>{open.length ? timeOf(endMin) : "–"}</b></div>
-        </div>
-        <div className="muted small center" style={{ marginTop: 6 }}>
-          {open.length ? `${open.length} offen · ${durationLabel(plannedMinutes(open))}` : ofDay.length ? "Alles erledigt 🎉" : "Noch nichts für diesen Tag"}
-          {done.length > 0 && ` · ${done.length} erledigt`}
-          {floating && isToday && open.length > 0 && " · Start ab jetzt"}
-        </div>
-        {open.length > 0 && (
-          <div className="row center-row" style={{ marginTop: 10 }}>
-            {isToday && <button className="small secondary" disabled={busy} onClick={() => run(() => saveDayPlan(day, { start: timeOf(nowRounded()) }))}>⟳ Ab jetzt</button>}
-            {plan.start && <button className="small secondary" disabled={busy} onClick={() => run(() => saveDayPlan(day, { start: null }))}>Startzeit lösen</button>}
-          </div>
-        )}
-      </div>
+      <p className="onbg small center daysum">
+        {open.length ? `${open.length} offen · ${timeOf(slots[0].start)}–${timeOf(endMin)} · ${durationLabel(plannedMinutes(open))}` : ofDay.length ? "Alles erledigt 🎉" : "Noch nichts für diesen Tag"}
+        {done.length > 0 && ` · ${done.length} erledigt`}
+      </p>
 
       {overdue.length > 0 && (
         <>
@@ -208,7 +191,12 @@ function DayFlow({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
           const isNow = current?.task.id === sl.task.id;
           return (
             <li key={sl.task.id} className={`flow-step${isNow ? " now" : ""}${late ? " late" : ""}`} style={{ animationDelay: `${i * 40}ms` }}>
-              <div className="flow-time"><b>{timeOf(sl.start)}</b><span>{timeOf(sl.end)}</span></div>
+              <div className="flow-time">
+                <input type="time" className={sl.fixed ? "fixed" : ""} value={timeOf(sl.start)} aria-label={`Beginn ${sl.task.title}`}
+                  onChange={(e) => { if (e.target.value) void run(() => patchTask(sl.task.id, { time: e.target.value })); }} />
+                <input type="time" value={timeOf(sl.end)} aria-label={`Ende ${sl.task.title}`}
+                  onChange={(e) => { if (!e.target.value) return; const d = minutesOf(e.target.value) - sl.start; if (d > 0) void run(() => patchTask(sl.task.id, { time: timeOf(sl.start), duration_min: d })); }} />
+              </div>
               <div className="flow-card card" onClick={() => onOpen(sl.task)} role="button" tabIndex={0}>
                 <div className="flow-head">
                   <Check done={false} onToggle={onToggle(sl.task)} color={p?.color} />
@@ -216,6 +204,7 @@ function DayFlow({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
                     <div className="tt">{sl.task.title}</div>
                     <div className="meta">
                       <span>⏱ {sl.estimated ? `~${DEFAULT_MIN} min` : durationLabel(sl.task.duration_min)}</span>
+                      {sl.fixed && <span className="fixtag">feste Zeit</span>}
                       {isNow && <span className="nowtag">läuft · noch {durationLabel(sl.end - nowMin)}</span>}
                       {late && !isNow && <span className="neg">Zeit vorbei</span>}
                       {sl.task.subtasks.length > 0 && <span>☑ {sl.task.subtasks.filter((x) => x.done).length}/{sl.task.subtasks.length}</span>}
@@ -232,7 +221,7 @@ function DayFlow({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
           );
         })}
       </ol>
-      {open.length > 0 && <p className="onbg small center">Reihenfolge mit ▲▼ ändern. Aufgaben ohne Dauer zählen mit {DEFAULT_MIN} min.</p>}
+      {open.length > 0 && <p className="onbg small center">Von/Bis antippen zum Ändern. Ohne feste Zeit schließt eine Aufgabe an die vorherige an. Reihenfolge mit ▲▼.</p>}
 
       {done.length > 0 && (
         <details className="donebox">
@@ -295,7 +284,7 @@ export function TodayCard() {
   const todays = data.tasks.filter((t) => t.date === t0);
   const openT = orderDay(todays.filter((t) => !t.done), data.plan.order);
   const overdue = data.tasks.filter((t) => !t.done && t.date && t.date < t0).length;
-  const slots = scheduleDay(openT, data.plan.start ? minutesOf(data.plan.start) : nowRounded());
+  const slots = scheduleDay(openT, nowRounded());
   const end = slots.length ? slots[slots.length - 1].end : null;
   return (
     <>

@@ -569,3 +569,20 @@ button.undo { font-size: 18px; min-height: 34px; padding: 2px 8px; color: var(--
 .durpick input[type=time] { width: 130px; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); color: var(--ink);
   font: inherit; font-size: 20px; font-weight: 600; text-align: center; -webkit-appearance: none; appearance: none; font-variant-numeric: tabular-nums; }
 .durpick input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+
+/* Von/Bis je Aufgabe */
+.daysum { margin: -4px 0 6px; }
+.fromto { display: flex; align-items: flex-end; gap: 12px; }
+.fromto .arrow { font-size: 20px; color: var(--muted); padding-bottom: 10px; }
+.durpick input[type=time]:disabled { opacity: .4; }
+.flow-step { grid-template-columns: 70px 1fr; gap: 8px; }
+.flow-step::before { left: 34px; }
+.flow-time { padding-top: 6px; gap: 0; }
+.flow-time input[type=time] { width: 68px; min-height: 0; padding: 2px 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12.5px;
+  text-align: center; -webkit-appearance: none; appearance: none; font-variant-numeric: tabular-nums; border-radius: 8px; opacity: .75; }
+.flow-time input[type=time]:first-child { font-size: 15px; font-weight: 700; opacity: 1; background: var(--bg); }
+.flow-time input[type=time]:last-child { margin-top: auto; margin-bottom: 14px; }
+.flow-time input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+.flow-time input.fixed { color: var(--mint); }
+.flow-step.now .flow-time input:first-child { background: var(--mint); color: var(--ink); }
+.fixtag { color: var(--mint-dark); font-weight: 600; }

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { dateLabel, today } from "../lib/format";
 import { vibrate } from "../lib/device";
 import { deleteTask, patchTask, saveProject, saveTask, deleteProject, toggleTask, type NewTask } from "../lib/store";
-import { addDays, DEFAULT_MIN, durationLabel, REPEAT_LABEL, weekday, WD_SHORT } from "../lib/tasks";
+import { addDays, DEFAULT_MIN, durationLabel, minutesOf, REPEAT_LABEL, timeOf, weekday, WD_SHORT } from "../lib/tasks";
 import type { Project, Repeat, Subtask, Task } from "../lib/types";
 import { useAction, useConfetti, useSheetClose } from "../ui";
 
@@ -85,6 +85,7 @@ export function TaskForm({ task, projects, preset, onFocus }: {
   const base: Partial<NewTask> = task ?? preset ?? {};
   const [title, setTitle] = useState(base.title ?? "");
   const [date, setDate] = useState(base.date ?? "");
+  const [start, setStart] = useState(base.time ?? "");
   const [duration, setDuration] = useState<number | null>(base.duration_min ?? null);
   const [priority, setPriority] = useState<Task["priority"]>(base.priority ?? 0);
   const [projectId, setProjectId] = useState<number | null>(base.project_id ?? null);
@@ -94,7 +95,7 @@ export function TaskForm({ task, projects, preset, onFocus }: {
   const [newSub, setNewSub] = useState("");
 
   const data = (): NewTask => ({
-    ...(task ?? {}), title, kind: "aufgabe", date: date || null, time: null, duration_min: duration,
+    ...(task ?? {}), title, kind: "aufgabe", date: date || null, time: date && start ? start : null, duration_min: duration,
     priority, project_id: projectId, repeat: date ? repeat : "nie", notes: notes.trim(), subtasks,
   });
   const submit = (e: FormEvent) => {
@@ -121,6 +122,24 @@ export function TaskForm({ task, projects, preset, onFocus }: {
         </div>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" />
       </div>
+
+      {date && (
+        <div className="field">
+          <label>Zeitraum</label>
+          <div className="fromto">
+            <label className="durpick"><small>Von</small>
+              <input type="time" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Von" />
+            </label>
+            <span className="arrow" aria-hidden="true">→</span>
+            <label className="durpick"><small>Bis</small>
+              <input type="time" value={start ? timeOf(minutesOf(start) + (duration || DEFAULT_MIN)) : ""} disabled={!start} aria-label="Bis"
+                onChange={(e) => { if (!e.target.value || !start) return; const d = minutesOf(e.target.value) - minutesOf(start); if (d > 0) setDuration(d); }} />
+            </label>
+          </div>
+          <p className="hint">{start ? `${durationLabel(duration || DEFAULT_MIN)}${duration ? "" : " (angenommen)"}` : "Ohne Von-Zeit schließt die Aufgabe im Tagesablauf an die vorherige an."}
+            {start && <> · <button type="button" className="linkbtn" onClick={() => setStart("")}>Zeit entfernen</button></>}</p>
+        </div>
+      )}
 
       <div className="field">
         <label>Wie lange dauert es?</label>
