@@ -27,7 +27,7 @@ export function BankCard({ account, big, index = 0 }: { account: Account; big?: 
   const goal = account.kind === "spar" && account.goal_cents ? account.goal_cents : null;
   return (
     <div ref={ref} className={`bankcard${big ? " big" : ""}`} onPointerMove={move} onPointerLeave={leave}
-      style={{ background: `linear-gradient(135deg, ${b.color} 0%, ${b.color2} 100%)`, color: b.ink, animationDelay: `${index * 70}ms` }}>
+      style={{ background: `linear-gradient(150deg, ${b.color}38 0%, #1E1E1E 52%, #181818 100%)`, animationDelay: `${index * 70}ms` }}>
       <div className="shine" aria-hidden="true" />
       <div className="spread top">
         <BankLogo id={account.bank} size={big ? 44 : 34} />

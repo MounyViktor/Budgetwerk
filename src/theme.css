@@ -1,0 +1,90 @@
+/* Schlichtes dunkles Design (wie Spotify): einfarbiger Hintergrund, dunkle Flächen, Mint als einzige Akzentfarbe.
+   Überschreibt die Grundwerte aus styles.css. */
+:root {
+  --bg: #121212;
+  --bg2: #121212;
+  --ink: #FFFFFF;
+  --muted: #A7A7A7;
+  --line: #2A2A2A;
+  --soft: #2A2A2A;
+  --glass: #1C1C1C;
+  --glass-dark: #1C1C1C;
+  --pos: #3EF0B1;
+  --neg: #FF6B81;
+  --mint-dark: #3EF0B1;
+  --violet-dark: #B9A6FF;
+  --on-accent: #121212;
+}
+html, body { background: var(--bg); }
+.bg { display: none; }
+
+.card { background: var(--glass); border: 1px solid #262626; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.stats .card { background: var(--glass); border-color: #262626; }
+.stats .bar, .bar, .flowbar, .stack { background: #2A2A2A; }
+.monthcard .donut svg circle:first-child { stroke: #2A2A2A; }
+
+/* Eingaben */
+input[type=text], input[type=search], select, textarea,
+.taskform input[type=date], .taskform input[type=time], .durpick input[type=time] { background-color: #2A2A2A; border-color: #333; color: #FFF; }
+input::placeholder, textarea::placeholder { color: #7A7A7A; }
+.qa-row input, .searchbox { background: #1C1C1C !important; border-color: #262626 !important; }
+.flow-time input[type=time]:first-child { background: var(--bg); }
+
+/* Knöpfe */
+.btn, button { background: #FFF; border-color: #FFF; color: var(--on-accent); }
+.btn.secondary, button.secondary { background: transparent; color: #FFF; border-color: #535353; }
+button.ghost { background: transparent; border-color: transparent; color: inherit; }
+button.danger { background: transparent; border-color: var(--neg); color: var(--neg); }
+.page > .stagger > button.danger, .donebox > .danger { background: #1C1C1C; border-color: #3A2026; }
+button.onbgbtn { background: #2A2A2A; border-color: #2A2A2A; color: #FFF; }
+.rowbtn { color: inherit; }
+.tabs a.active, .page > .stagger > .actions button:not(.secondary), .page > .stagger > button.wide, .welcome button:not(.secondary),
+.badge.ok, .quick button span, .toast.withaction button, .qa-row button, .fab, .focus button:not(.secondary),
+.flow-step.now .flow-time input:first-child, .chip.coin, .onbgchips .chip.on { color: var(--on-accent); }
+.check svg { stroke: var(--on-accent); }
+.check { border-color: #6A6A6A; }
+.quick button { background: #1C1C1C; border-color: #262626; }
+.linkbtn { color: var(--violet-dark); }
+
+/* Auswahl */
+.seg, .onbgseg { background: #2A2A2A; }
+.seg button, .onbgseg button { color: #B3B3B3; background: transparent; border-color: transparent; }
+.seg button.on, .onbgseg button.on { background: #3E3E3E; color: #FFF; box-shadow: none; }
+.bankpick button, .accchip, .chip, .emojis button, .onbgchips .chip { background: #2A2A2A; color: #FFF; }
+.bankpick button.on, .accchip.on, .emojis button.on { background: #333; }
+.chip.on { background: var(--violet); color: #FFF; }
+.onbgchips .chip.on { background: #FFF; }
+.switch span { background: #4A4A4A; }
+.badge { background: #2A2A2A; }
+.colors button.on { border-color: #FFF; }
+
+/* Flächen */
+.notice { background: #1C1C1C; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.notice.err { background: #2A2A2A; color: #FFF; }
+.toast { background: #2A2A2A; color: #FFF; box-shadow: 0 10px 26px rgba(0, 0, 0, .5); }
+.toast.err { background: var(--neg); color: #FFF; }
+.sheet { background: #181818; }
+.sheet .grip { background: #3A3A3A; }
+.sheet-wrap { background: rgba(0, 0, 0, .6); }
+.tabs { background: rgba(18, 18, 18, .94); border-color: #262626; box-shadow: 0 -2px 20px rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.tabs a { color: #B3B3B3; }
+.planitem.done, .planitem.carry { background: #1C1C1C; }
+.planitem.done { border-color: rgba(62, 240, 177, .35); }
+.planitem .emoji, .grouprow .emoji, .cycle .emoji { background: #2A2A2A; }
+.planitem.save .emoji { background: rgba(62, 240, 177, .14); }
+.cardnote { color: #7FBFFF; }
+.focus { background: var(--bg); }
+.sticker { box-shadow: none; animation: none; }
+
+/* Kontokarten: ruhig, Bankfarbe nur als Hauch */
+.bankcard { color: #FFF !important; border: 1px solid #2A2A2A; box-shadow: 0 8px 22px rgba(0, 0, 0, .4); }
+.bankcard .shine { opacity: .35; }
+.bankcard .kind { background: rgba(255, 255, 255, .08); color: #D0D0D0; }
+.bankcard .name { opacity: 1; color: #D0D0D0; }
+.bankcard .bankname { color: #8A8A8A; opacity: 1; }
+.goalbar { background: rgba(255, 255, 255, .12); }
+.goalbar span { background: var(--mint); }
+.addcard { background: #1C1C1C; border: 2px dashed #3A3A3A; color: #B3B3B3; }
+.banklogo { box-shadow: none; }
+.banklogo.img { background: #FFF; padding: 3px; border-radius: 28%; }
+.banklogo.img.fill { padding: 0; object-fit: cover; }

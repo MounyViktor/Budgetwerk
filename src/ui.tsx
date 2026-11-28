@@ -229,7 +229,7 @@ export function BankLogo({ id, size = 40 }: { id: BankId; size?: number }) {
   const b = bankOf(id);
   const [failed, setFailed] = useState(false);
   if (b.logo && !failed) {
-    return <img className="banklogo img" src={b.logo} alt={b.name} width={size} height={size} onError={() => setFailed(true)} />;
+    return <img className={`banklogo img${b.logoFill ? " fill" : ""}`} src={b.logo} alt={b.name} width={size} height={size} style={{ width: size, height: size }} onError={() => setFailed(true)} />;
   }
   return (
     <span className="banklogo" aria-label={b.name} title={b.name}
