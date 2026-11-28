@@ -22,7 +22,7 @@ export function Home() {
   if (!data) return null;
   const { accounts, recurring, plan, bookings, month, payday } = data;
   const period = periodOf(month, payday);
-  const s = monthSummary(recurring, plan, bookings, month);
+  const s = monthSummary(recurring, plan, bookings, month, accounts);
   const kinds = totalsByKind(accounts);
   const savers = accounts.filter((a) => a.kind === "spar");
   const goalSum = savers.reduce((a, x) => a + (x.goal_cents ?? 0), 0);
@@ -58,6 +58,7 @@ export function Home() {
     { label: "Fixkosten", value: s.fixed, color: COLORS.fix },
     { label: "Ausgaben geplant", value: s.plannedSpend, color: COLORS.spend },
     { label: "Sparen", value: s.plannedSave, color: COLORS.save },
+    ...(s.cardCarry > 0 ? [{ label: "Kreditkarte aus Vormonat", value: s.cardCarry, color: COLORS.card }] : []),
     { label: "Noch frei", value: Math.max(0, s.rest), color: COLORS.free },
   ];
 
@@ -96,6 +97,7 @@ export function Home() {
               <li><i style={{ background: "transparent", border: "2px solid currentColor" }} />Giro + Bargeld <b>{euro(o.balance)}</b></li>
               {o.incomeDue > 0 && <li><i style={{ background: "transparent", border: "2px dashed currentColor" }} />Einnahmen erwartet <b>+{euro(o.incomeDue)}</b></li>}
               {totalParts.filter((p) => p.value > 0 || p.label === "Übrig").map((p) => <li key={p.label}><i style={{ background: p.color }} />{p.label} <b>{p.label === "Übrig" ? euro(o.free) : `−${euro(p.value)}`}</b></li>)}
+              {o.cardNext > 0 && <li className="info"><i style={{ background: "transparent", border: `2px dashed ${COLORS.card}` }} />Kreditkarte nächsten Monat <b>{euro(o.cardNext)}</b></li>}
             </ul>
           </div>
         ) : (
@@ -107,6 +109,7 @@ export function Home() {
             <ul className="legend">
               <li><i style={{ background: "transparent", border: "2px solid currentColor" }} />Einnahmen <b>{euro(s.income)}</b></li>
               {parts.map((p) => <li key={p.label}><i style={{ background: p.color }} />{p.label} <b>{euro(p.value)}</b></li>)}
+              {s.cardDeferred > 0 && <li className="info"><i style={{ background: "transparent", border: `2px dashed ${COLORS.card}` }} />Per Karte, zählt nächsten Monat <b>{euro(s.cardDeferred)}</b></li>}
             </ul>
           </div>
         )}

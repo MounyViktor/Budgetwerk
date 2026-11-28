@@ -91,17 +91,35 @@ describe("Kreditkarte und Gruppen", () => {
     const accounts = [acc(1, "giro", 100000), acc(2, "kredit", -18000, { settle_account_id: 1 })];
     const plan = [item(1, "🎁", 30000, 1)];
     const bookings = [{ id: 1, account_id: 2, date: "2026-12-01", amount_cents: -18000, note: "", kind: "plan" as const, plan_id: 1 }];
-    const o = outlook({ accounts, recurring: [], plan, bookings, month: "2026-12", payday: null, startDate: null, done: new Set() });
-    const giro = o.rows.find((r) => r.account?.id === 1)!;
-    expect(giro.spendOpen).toBe(12000);
-    expect(giro.cardDue).toBe(18000);
-    expect(giro.free).toBe(70000);
-    expect(o.total.free).toBe(70000);
+    // Im Dezember gekauft: Ausgleich erst im Januar
+    const dez = outlook({ accounts, recurring: [], plan, bookings, month: "2026-12", payday: null, startDate: null, done: new Set() });
+    const g1 = dez.rows.find((r) => r.account?.id === 1)!;
+    expect([g1.spendOpen, g1.cardDue, g1.cardNext, g1.free]).toEqual([12000, 0, 18000, 88000]);
+    // Im Januar ist der Ausgleich fällig
+    const jan = outlook({ accounts, recurring: [], plan, bookings, month: "2027-01", payday: null, startDate: null, done: new Set() });
+    const g2 = jan.rows.find((r) => r.account?.id === 1)!;
+    expect([g2.cardDue, g2.free]).toEqual([18000, 82000]);
   });
   it("rechnet Emoji-Gruppen zusammen", () => {
     const plan = [item(1, "🎁", 20000, 1), item(2, "🎁", 10000, 1), item(3, "🛒", 5000, 1)];
     const bookings = [{ id: 1, account_id: 1, date: "2026-12-01", amount_cents: -7000, note: "", kind: "plan" as const, plan_id: 2 }];
     const g = groupSums(plan, bookings, "2026-12", { "🎁": "Geschenke" });
     expect(g[0]).toMatchObject({ emoji: "🎁", name: "Geschenke", plannedMonth: 30000, spentMonth: 7000, spentYear: 7000, items: 2 });
+  });
+});
+
+describe("Kreditkarte geplant", () => {
+  const acc = (id: number, kind: Account["kind"], bal: number, extra: Partial<Account> = {}): Account =>
+    ({ id, name: String(id), bank: "sparkasse", kind, balance_cents: bal, created_at: "", ...extra });
+  const it2 = (id: number, month: string, amount: number, account_id: number): PlanItem =>
+    ({ id, month, type: "ausgabe", name: "x", emoji: "🎁", amount_cents: amount, account_id, target_account_id: null, done: false });
+  it("zählt per Karte geplante Ausgaben erst im Folgemonat", () => {
+    const accounts = [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })];
+    const plan = [it2(1, "2026-12", 30000, 2), it2(2, "2026-12", 10000, 1)];
+    const r = [{ id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 1, category: "", active: true }];
+    const dez = monthSummary(r, plan, [], "2026-12", accounts);
+    expect([dez.plannedSpend, dez.cardDeferred, dez.cardCarry, dez.rest]).toEqual([10000, 30000, 0, 190000]);
+    const jan = monthSummary(r, plan, [], "2027-01", accounts);
+    expect([jan.cardCarry, jan.rest]).toEqual([30000, 170000]);
   });
 });

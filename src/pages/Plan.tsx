@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PlanForm, SpendForm, useSaveNow } from "../components/Forms";
-import { cardDue, groupSums, monthSummary, outlook, periodOf, type Outlook } from "../lib/budget";
+import { cardDue, groupSums, isCardItem, monthSummary, outlook, periodOf, type Outlook } from "../lib/budget";
 import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { copyPlan, deleteBooking, deletePlanItem, saveGroupName, settleCard, undoSaving } from "../lib/store";
@@ -21,7 +21,10 @@ export function PlanPage() {
   const { accounts, recurring, plan, bookings, payday, groups } = data;
   const month = picked ?? data.month;
   const period = periodOf(month, payday);
-  const s = monthSummary(recurring, plan, bookings, month);
+  const s = monthSummary(recurring, plan, bookings, month, accounts);
+  const prevLabel = monthLabel(addMonths(month, -1)).split(" ")[0];
+  const nextLabel = monthLabel(addMonths(month, 1)).split(" ")[0];
+  const carryItems = plan.filter((p) => p.month === addMonths(month, -1) && isCardItem(p, accounts));
   const items = plan.filter((p) => p.month === month);
   const saves = items.filter((p) => p.type === "sparen");
   const spends = items.filter((p) => p.type === "ausgabe");
@@ -55,12 +58,15 @@ export function PlanPage() {
         <div className="stack" aria-hidden="true">
           <span style={{ flex: Math.max(0, s.plannedSpend), background: COLORS.spend }} />
           <span style={{ flex: Math.max(0, s.plannedSave), background: COLORS.save }} />
+          <span style={{ flex: Math.max(0, s.cardCarry), background: COLORS.card }} />
           <span style={{ flex: Math.max(0, s.rest), background: "rgba(6,20,50,.12)" }} />
         </div>
         <div className="row legend-inline small">
           <span><i style={{ background: COLORS.spend }} />Ausgaben {euro(s.plannedSpend)}</span>
           <span><i style={{ background: COLORS.save }} />Sparen {euro(s.plannedSave)}</span>
+          {s.cardCarry > 0 && <span><i style={{ background: COLORS.card }} />Kreditkarte aus {prevLabel} {euro(s.cardCarry)}</span>}
         </div>
+        {s.cardDeferred > 0 && <p className="hint">💳 {euro(s.cardDeferred)} per Kreditkarte geplant – zählt erst im {nextLabel}.</p>}
         {s.fixedYearlyShare > 0 && <p className="hint">* nach {euro(s.fixedYearlyShare)} Rücklage für jährliche Fixkosten</p>}
         {s.free <= 0 && <p className="hint">Trag unter <Link to="/fix">Fix</Link> dein Gehalt und deine Fixkosten ein, dann siehst du hier, wie viel frei ist.</p>}
         {s.rest < 0 && <p className="hint err">Überplant um {euro(-s.rest)}.</p>}
@@ -104,6 +110,17 @@ export function PlanPage() {
       })}
 
       <div className="spread"><h2>Ausgaben</h2><button className="small onbgbtn" onClick={() => setSheet({ kind: "form", type: "ausgabe" })}>＋ Posten</button></div>
+      {s.cardCarry > 0 && (
+        <div className="card planitem carry">
+          <div className="rowbtn">
+            <span className="emoji">💳</span>
+            <span className="grow"><strong>Kreditkarte aus {prevLabel}</strong><br />
+              <span className="muted small">{carryItems.map((p) => `${p.emoji} ${p.name}`).join(", ")}</span></span>
+            <b>{euro(s.cardCarry)}</b>
+          </div>
+          <p className="hint" style={{ marginBottom: 0 }}>Im {prevLabel} per Karte geplant, wird diesen Monat ausgeglichen. Den Ausgleich buchst du unten bei „Kreditkarten“.</p>
+        </div>
+      )}
       {!spends.length && items.length > 0 && <Empty icon="🛒" title="Keine Ausgaben geplant">Lebensmittel, Tanken, Freizeit …</Empty>}
       {spends.map((p, i) => {
         const spent = s.spentByPlan[p.id] ?? 0;
@@ -117,7 +134,9 @@ export function PlanPage() {
               <span className="grow"><strong>{p.name}</strong><br />
                 <span className={`small ${left < 0 ? "neg" : "muted"}`}>{left >= 0 ? `noch ${euro(left)}` : `${euro(-left)} drüber`}{from ? ` · ${from.name}` : ""}</span>
                 {!from && <><br /><span className="small neg">Konto fehlt – antippen und wählen</span></>}
-                {card > 0 && <><br /><span className="small cardnote">💳 {euro(card)} per Kreditkarte</span></>}
+                {isCardItem(p, accounts)
+                  ? <><br /><span className="small cardnote">💳 Kreditkarte · zählt im {nextLabel}</span></>
+                  : card > 0 && <><br /><span className="small cardnote">💳 {euro(card)} per Kreditkarte</span></>}
               </span>
               <b>{euro(spent)} <span className="muted small">/ {euro(p.amount_cents)}</span></b>
             </button>
@@ -219,6 +238,7 @@ function OutlookCard({ o, totalLabel }: { o: Outlook; totalLabel?: string }) {
       {line("Geplante Ausgaben offen", o.spendOpen, "−")}
       {line("Sparen offen", o.saveOpen, "−")}
       {line("Kreditkarte ausgleichen", o.cardDue, "−")}
+      {o.cardNext > 0 && <div className="flowrow sub info"><span>💳 Kreditkarte nächsten Monat</span><span>{euro(o.cardNext)}</span></div>}
       <div className="flowrow total"><span>Übrig</span><b className={o.free < 0 ? "neg" : ""}>{euro(o.free)}</b></div>
     </div>
   );

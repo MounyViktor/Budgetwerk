@@ -550,3 +550,9 @@ button.undo { font-size: 18px; min-height: 34px; padding: 2px 8px; color: var(--
 .flow-step.late .flow-time b { color: #FFB3C3; }
 .spends-toggle { color: var(--muted); }
 .spendrow:first-of-type { margin-top: 8px; }
+
+/* Kreditkarte im Folgemonat */
+.flowrow.sub.info, .legend li.info { color: var(--muted); font-style: italic; }
+.legend li.info b { font-weight: 500; }
+.planitem.carry { background: linear-gradient(135deg, rgba(230, 242, 255, .95), rgba(252, 253, 255, .9)); border-left: 5px solid #4AA8FF; }
+.planitem.carry .emoji { background: rgba(74, 168, 255, .18); }

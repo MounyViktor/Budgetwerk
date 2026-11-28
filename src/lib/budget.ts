@@ -78,20 +78,32 @@ export interface MonthSummary {
   fixed: number;
   fixedYearlyShare: number;
   free: number;
+  /** Geplante Ausgaben, die diesen Monat vom Gehalt bezahlt werden (ohne Kreditkarten-Posten) */
   plannedSpend: number;
   plannedSave: number;
+  /** Diesen Monat per Kreditkarte geplant – zählt erst im Folgemonat */
+  cardDeferred: number;
+  /** Per Kreditkarte im Vormonat geplant – wird diesen Monat ausgeglichen */
+  cardCarry: number;
   rest: number;
   spentByPlan: Record<number, number>;
   spentTotal: number;
 }
 
-export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings: Booking[], month: string): MonthSummary {
+/** Planposten, die per Kreditkarte bezahlt werden */
+export const isCardItem = (p: PlanItem, accounts: Account[]) => p.type === "ausgabe" && accounts.some((a) => a.id === p.account_id && a.kind === "kredit");
+
+export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings: Booking[], month: string, accounts: Account[] = []): MonthSummary {
   const active = recurring.filter((r) => r.active);
   const income = active.filter((r) => r.type === "einnahme").reduce((a, r) => a + monthlyShare(r), 0);
   const fixed = active.filter((r) => r.type === "fix").reduce((a, r) => a + monthlyShare(r), 0);
   const fixedYearlyShare = active.filter((r) => r.type === "fix" && isYearly(r)).reduce((a, r) => a + monthlyShare(r), 0);
   const items = plan.filter((p) => p.month === month);
-  const plannedSpend = items.filter((p) => p.type === "ausgabe").reduce((a, p) => a + p.amount_cents, 0);
+  const spendItems = items.filter((p) => p.type === "ausgabe");
+  const plannedSpend = spendItems.filter((p) => !isCardItem(p, accounts)).reduce((a, p) => a + p.amount_cents, 0);
+  const cardDeferred = spendItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + p.amount_cents, 0);
+  const prev = addMonths(month, -1);
+  const cardCarry = plan.filter((p) => p.month === prev && isCardItem(p, accounts)).reduce((a, p) => a + p.amount_cents, 0);
   const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
   const ids = new Set(items.map((p) => p.id));
   const spentByPlan: Record<number, number> = {};
@@ -102,7 +114,8 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
     spentTotal -= b.amount_cents;
   }
   const free = income - fixed;
-  return { income, fixed, fixedYearlyShare, free, plannedSpend, plannedSave, rest: free - plannedSpend - plannedSave, spentByPlan, spentTotal };
+  return { income, fixed, fixedYearlyShare, free, plannedSpend, plannedSave, cardDeferred, cardCarry,
+    rest: free - plannedSpend - plannedSave - cardCarry, spentByPlan, spentTotal };
 }
 
 /** Fixkosten aufs Jahr gerechnet */
@@ -145,7 +158,10 @@ export interface Outlook {
   fixDue: number;
   spendOpen: number;
   saveOpen: number;
+  /** Kreditkarte: diesen Monat auszugleichen (Käufe aus früheren Monaten) */
   cardDue: number;
+  /** Nur zur Info: wird erst im Folgemonat abgebucht (Käufe und Kreditkarten-Planung dieses Monats) */
+  cardNext: number;
   /** Was nach allem Geplanten übrig bleibt */
   free: number;
 }
@@ -155,12 +171,13 @@ export function outlook(args: {
   month: string; payday: number | null; startDate: string | null; done: Set<string>;
 }): { rows: Outlook[]; total: Outlook } {
   const { accounts, recurring, plan, bookings, month, payday, startDate, done } = args;
-  const s = monthSummary(recurring, plan, bookings, month);
+  const s = monthSummary(recurring, plan, bookings, month, accounts);
+  const period = periodOf(month, payday);
   const rows = new Map<number | null, Outlook>();
   const row = (id: number | null): Outlook => {
     if (!rows.has(id)) {
       const a = accounts.find((x) => x.id === id) ?? null;
-      rows.set(id, { account: a, balance: a ? a.balance_cents : 0, incomeDue: 0, fixDue: 0, spendOpen: 0, saveOpen: 0, cardDue: 0, free: 0 });
+      rows.set(id, { account: a, balance: a ? a.balance_cents : 0, incomeDue: 0, fixDue: 0, spendOpen: 0, saveOpen: 0, cardDue: 0, cardNext: 0, free: 0 });
     }
     return rows.get(id)!;
   };
@@ -176,20 +193,29 @@ export function outlook(args: {
     if (p.month !== month) continue;
     if (p.type === "ausgabe") {
       const open = Math.max(0, p.amount_cents - (s.spentByPlan[p.id] ?? 0));
-      if (open) row(payingAccount(accounts, p.account_id)).spendOpen += open;
+      if (!open) continue;
+      if (isCardItem(p, accounts)) row(payingAccount(accounts, p.account_id)).cardNext += open;
+      else row(payingAccount(accounts, p.account_id)).spendOpen += open;
     } else if (!p.done && p.account_id) {
       const src = accounts.find((a) => a.id === p.account_id);
       if (src && isLiquid(src)) row(src.id).saveOpen += p.amount_cents;
     }
   }
   for (const c of accounts) {
-    const due = cardDue(c);
-    if (due) row(c.settle_account_id ?? null).cardDue += due;
+    const debt = cardDue(c);
+    if (!debt) continue;
+    // Käufe in diesem Budgetmonat werden erst im Folgemonat ausgeglichen
+    const thisPeriod = bookings.filter((b) => b.account_id === c.id && b.amount_cents < 0 && b.kind !== "korrektur" && b.date >= period.start && b.date <= period.end)
+      .reduce((a, b) => a - b.amount_cents, 0);
+    const later = Math.min(debt, thisPeriod);
+    const r = row(c.settle_account_id ?? null);
+    r.cardDue += debt - later;
+    r.cardNext += later;
   }
-  const list = [...rows.values()].filter((r) => r.account || r.spendOpen || r.cardDue || r.fixDue || r.incomeDue);
+  const list = [...rows.values()].filter((r) => r.account || r.spendOpen || r.cardDue || r.cardNext || r.fixDue || r.incomeDue);
   for (const r of list) r.free = r.balance + r.incomeDue - r.fixDue - r.spendOpen - r.saveOpen - r.cardDue;
-  const total: Outlook = { account: null, balance: 0, incomeDue: 0, fixDue: 0, spendOpen: 0, saveOpen: 0, cardDue: 0, free: 0 };
-  for (const r of list) for (const k of ["balance", "incomeDue", "fixDue", "spendOpen", "saveOpen", "cardDue", "free"] as const) total[k] += r[k];
+  const total: Outlook = { account: null, balance: 0, incomeDue: 0, fixDue: 0, spendOpen: 0, saveOpen: 0, cardDue: 0, cardNext: 0, free: 0 };
+  for (const r of list) for (const k of ["balance", "incomeDue", "fixDue", "spendOpen", "saveOpen", "cardDue", "cardNext", "free"] as const) total[k] += r[k];
   return { rows: list, total };
 }
 
