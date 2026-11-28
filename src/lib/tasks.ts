@@ -52,11 +52,11 @@ export function durationLabel(min: number | null | undefined): string {
 
 // --- Schnelleingabe ---
 
-export interface Quick { title: string; date: string | null; time: string | null; duration: number | null; priority: 0 | 1 | 2 | 3; project: string | null }
+export interface Quick { title: string; date: string | null; duration: number | null; priority: 0 | 1 | 2 | 3; project: string | null }
 
 /**
- * Liest z. B. "Zahnarzt morgen 14:30 1h !! #privat" →
- * Titel "Zahnarzt", morgen, 14:30, 60 min, Priorität mittel, Projekt "privat".
+ * Liest z. B. "Steuer machen morgen 1h !! #privat" →
+ * Titel "Steuer machen", morgen, 60 min, Priorität mittel, Projekt "privat".
  */
 export function parseQuick(input: string, today: string): Quick {
   let s = ` ${input.trim()} `;
@@ -94,13 +94,6 @@ export function parseQuick(input: string, today: string): Quick {
     }
   }
 
-  let time: string | null = null;
-  const t1 = take(/\s(?:um\s+)?(\d{1,2})[:.](\d{2})(?:\s*uhr)?(?=\s)/i) ?? take(/\s(?:um\s+)?(\d{1,2})\s*uhr(?=\s)/i) ?? take(/\sum\s+(\d{1,2})(?=\s)/i);
-  if (t1) {
-    const h = Number(t1[1]), m = Number(t1[2] ?? 0);
-    if (h < 24 && m < 60) time = `${pad(h)}:${pad(m)}`;
-  }
-
   let duration: number | null = null;
   const dmin = take(/\s(\d{1,3})\s*(?:min|minuten)(?=\s)/i);
   if (dmin) duration = Number(dmin[1]);
@@ -108,8 +101,7 @@ export function parseQuick(input: string, today: string): Quick {
   if (dh) duration = Math.round(parseFloat(dh[1].replace(",", ".")) * 60);
 
   const title = s.replace(/\s+/g, " ").trim() || input.trim();
-  if (time && !date) date = today;
-  return { title, date, time, duration, priority, project };
+  return { title, date, duration, priority, project };
 }
 
 // --- Gruppierung ---
@@ -140,61 +132,40 @@ export function groupOpen(tasks: Task[], today: string): Section[] {
   return sections.filter((x) => x.tasks.length);
 }
 
-// --- Tagesplan ---
+// --- Tagesablauf ---
 
-export interface Block { task: Task; start: number; end: number; col: number; cols: number }
+/** Angenommene Dauer, wenn bei einer Aufgabe keine eingetragen ist */
+export const DEFAULT_MIN = 30;
 
-/** Verteilt Termine mit Uhrzeit auf Spalten, damit sich überschneidende nebeneinander stehen. */
-export function layoutDay(tasks: Task[]): Block[] {
-  const items = tasks
-    .filter((t) => t.time)
-    .map((t) => { const start = minutesOf(t.time!); return { task: t, start, end: start + Math.max(15, t.duration_min ?? 30), col: 0, cols: 1 }; })
-    .sort((a, b) => a.start - b.start || b.end - a.end);
-  const out: Block[] = [];
-  let cluster: Block[] = [];
-  let colsEnd: number[] = [];
-  let clusterEnd = -1;
-  const flush = () => { cluster.forEach((b) => { b.cols = colsEnd.length; }); out.push(...cluster); cluster = []; colsEnd = []; };
-  for (const it of items) {
-    if (it.start >= clusterEnd && cluster.length) flush();
-    let col = colsEnd.findIndex((e) => e <= it.start);
-    if (col === -1) { col = colsEnd.length; colsEnd.push(it.end); } else colsEnd[col] = it.end;
-    it.col = col;
-    cluster.push(it);
-    clusterEnd = Math.max(clusterEnd, it.end);
-  }
-  flush();
-  return out;
+export interface Slot { task: Task; start: number; end: number; estimated: boolean }
+
+/** Aufgaben eines Tages in der gespeicherten Reihenfolge; neue hinten, nach Priorität. */
+export function orderDay(tasks: Task[], order: number[]): Task[] {
+  const pos = new Map(order.map((id, i) => [id, i]));
+  return [...tasks].sort((a, b) => {
+    const pa = pos.get(a.id), pb = pos.get(b.id);
+    if (pa != null && pb != null) return pa - pb;
+    if (pa != null) return -1;
+    if (pb != null) return 1;
+    return b.priority - a.priority || a.id - b.id;
+  });
 }
 
-/** Geplante Minuten eines Tages (offene Aufgaben mit Dauer) */
-export const plannedMinutes = (tasks: Task[]) => tasks.filter((t) => !t.done).reduce((a, t) => a + (t.duration_min ?? 0), 0);
+/** Rechnet Beginn und Ende hintereinander ab der Startzeit (Minuten seit Mitternacht). */
+export function scheduleDay(tasks: Task[], startMin: number): Slot[] {
+  let t = startMin;
+  return tasks.map((task) => {
+    const d = task.duration_min || DEFAULT_MIN;
+    const slot = { task, start: t, end: t + d, estimated: !task.duration_min };
+    t += d;
+    return slot;
+  });
+}
 
-// --- Kalender-Export (.ics) ---
+/** Geplante Minuten (offene Aufgaben, ohne Dauer zählen mit 30 min) */
+export const plannedMinutes = (tasks: Task[]) => tasks.filter((t) => !t.done).reduce((a, t) => a + (t.duration_min || DEFAULT_MIN), 0);
 
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
-const ymd = (d: string) => d.replace(/-/g, "");
-
-export function taskToIcs(t: Task, now = new Date()): string {
-  if (!t.date) throw new Error("Für den Kalender braucht die Aufgabe ein Datum.");
-  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Budgetwerk//Aufgaben//DE", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
-    `UID:budgetwerk-task-${t.id}-${ymd(t.date)}@budgetwerk`, `DTSTAMP:${stamp}`];
-  if (t.time) {
-    const start = minutesOf(t.time);
-    const end = start + (t.duration_min ?? 60);
-    const endDate = addDays(t.date, Math.floor(end / 1440));
-    lines.push(`DTSTART:${ymd(t.date)}T${timeOf(start).replace(":", "")}00`, `DTEND:${ymd(endDate)}T${timeOf(end % 1440).replace(":", "")}00`);
-  } else {
-    lines.push(`DTSTART;VALUE=DATE:${ymd(t.date)}`, `DTEND;VALUE=DATE:${ymd(addDays(t.date, 1))}`);
-  }
-  lines.push(`SUMMARY:${esc(t.title)}`);
-  const desc = [t.notes, ...t.subtasks.map((s) => `${s.done ? "☑" : "☐"} ${s.title}`)].filter(Boolean).join("\n");
-  if (desc) lines.push(`DESCRIPTION:${esc(desc)}`);
-  const rrule: Partial<Record<Repeat, string>> = {
-    taeglich: "FREQ=DAILY", werktags: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", woechentlich: "FREQ=WEEKLY", monatlich: "FREQ=MONTHLY", jaehrlich: "FREQ=YEARLY",
-  };
-  if (rrule[t.repeat]) lines.push(`RRULE:${rrule[t.repeat]}`);
-  lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(t.title)}`, `TRIGGER:${t.time ? "-PT15M" : "PT9H"}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR");
-  return lines.join("\r\n") + "\r\n";
+/** Aktuelle Uhrzeit auf 5 Minuten aufgerundet */
+export function nowRounded(d = new Date()): number {
+  return Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5;
 }

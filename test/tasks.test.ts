@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetForTests } from "../src/lib/db";
 import { exportBackup, importBackup, loadTasks, saveTask, toggleTask } from "../src/lib/store";
-import { groupOpen, layoutDay, nextDate, parseQuick, taskToIcs } from "../src/lib/tasks";
+import { groupOpen, nextDate, orderDay, parseQuick, scheduleDay } from "../src/lib/tasks";
 import type { Task } from "../src/lib/types";
 
 const TODAY = "2026-11-28"; // Samstag
@@ -12,16 +12,16 @@ const task = (over: Partial<Task>): Task => ({
 });
 
 describe("Schnelleingabe", () => {
-  it("erkennt Datum, Uhrzeit, Dauer, Priorität und Projekt", () => {
-    expect(parseQuick("Zahnarzt morgen 14:30 1h !! #privat", TODAY)).toEqual(
-      { title: "Zahnarzt", date: "2026-11-29", time: "14:30", duration: 60, priority: 2, project: "privat" });
+  it("erkennt Datum, Dauer, Priorität und Projekt", () => {
+    expect(parseQuick("Steuer machen morgen 1h !! #privat", TODAY)).toEqual(
+      { title: "Steuer machen", date: "2026-11-29", duration: 60, priority: 2, project: "privat" });
   });
-  it("versteht Wochentage, Datumsangaben und 'um 9'", () => {
-    expect(parseQuick("Sport montag um 9", TODAY)).toMatchObject({ title: "Sport", date: "2026-11-30", time: "09:00" });
+  it("versteht Wochentage und Datumsangaben", () => {
+    expect(parseQuick("Sport montag", TODAY)).toMatchObject({ title: "Sport", date: "2026-11-30" });
     expect(parseQuick("Steuer 31.5.", TODAY).date).toBe("2027-05-31");
     expect(parseQuick("Party 24.12.", TODAY).date).toBe("2026-12-24");
     expect(parseQuick("Lesen 30 min", TODAY)).toMatchObject({ title: "Lesen", duration: 30, date: null });
-    expect(parseQuick("Anruf 15 uhr", TODAY)).toMatchObject({ title: "Anruf", time: "15:00", date: TODAY });
+    expect(parseQuick("Wäsche 1,5 h", TODAY)).toMatchObject({ title: "Wäsche", duration: 90 });
     expect(parseQuick("Rechnung gestern", TODAY).date).toBe("2026-11-27");
   });
 });
@@ -35,28 +35,16 @@ describe("Wiederholung", () => {
   });
 });
 
-describe("Tagesplan", () => {
-  it("stellt Überschneidungen nebeneinander", () => {
-    const b = layoutDay([
-      task({ id: 1, time: "09:00", duration_min: 60 }),
-      task({ id: 2, time: "09:30", duration_min: 30 }),
-      task({ id: 3, time: "11:00", duration_min: 30 }),
-    ]);
-    const by = (id: number) => b.find((x) => x.task.id === id)!;
-    expect([by(1).col, by(1).cols, by(2).col, by(2).cols]).toEqual([0, 2, 1, 2]);
-    expect([by(3).col, by(3).cols]).toEqual([0, 1]);
+describe("Tagesablauf", () => {
+  it("plant hintereinander mit Beginn und Ende", () => {
+    const list = orderDay([task({ id: 1, duration_min: 60 }), task({ id: 2, duration_min: null, priority: 3 }), task({ id: 3, duration_min: 15 })], [3, 1]);
+    expect(list.map((t) => t.id)).toEqual([3, 1, 2]);
+    const s = scheduleDay(list, 9 * 60);
+    expect(s.map((x) => [x.start, x.end, x.estimated])).toEqual([[540, 555, false], [555, 615, false], [615, 645, true]]);
   });
   it("gruppiert offene Aufgaben", () => {
     const s = groupOpen([task({ id: 1, date: "2026-11-20" }), task({ id: 2 }), task({ id: 3, date: null }), task({ id: 4, done: true })], TODAY);
     expect(s.map((x) => x.key)).toEqual(["ueber", "heute", "ohne"]);
-  });
-  it("baut eine Kalenderdatei mit Erinnerung", () => {
-    const ics = taskToIcs(task({ title: "Zahnarzt, Kontrolle", time: "14:30", duration_min: 60, repeat: "woechentlich" }));
-    expect(ics).toContain("DTSTART:20261128T143000");
-    expect(ics).toContain("DTEND:20261128T153000");
-    expect(ics).toContain("SUMMARY:Zahnarzt\\, Kontrolle");
-    expect(ics).toContain("RRULE:FREQ=WEEKLY");
-    expect(ics).toContain("TRIGGER:-PT15M");
   });
 });
 

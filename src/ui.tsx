@@ -26,22 +26,32 @@ export function Link({ to, className, children, style }: { to: string; className
 
 // --- Kurze Hinweise ("Toasts") ---
 
-type Toast = { id: number; text: string; kind: "ok" | "err" };
-const ToastCtx = createContext<(text: string, kind?: Toast["kind"]) => void>(() => undefined);
+export type ToastAction = { label: string; fn: () => void | Promise<void> };
+type Toast = { id: number; text: string; kind: "ok" | "err"; action?: ToastAction };
+const ToastCtx = createContext<(text: string, kind?: Toast["kind"], action?: ToastAction) => void>(() => undefined);
 export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((text: string, kind: Toast["kind"] = "ok") => {
+  const push = useCallback((text: string, kind: Toast["kind"] = "ok", action?: ToastAction) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+    setToasts((t) => [...t, { id, text, kind, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 6000 : 3200);
   }, []);
+  const doAction = async (t: Toast) => {
+    setToasts((all) => all.filter((x) => x.id !== t.id));
+    try { await t.action!.fn(); push("Rückgängig gemacht."); } catch (e) { push((e as Error).message, "err"); }
+  };
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toasts" aria-live="polite">
-        {toasts.map((t) => <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "err" ? "alert" : "status"}>{t.text}</div>)}
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}${t.action ? " withaction" : ""}`} role={t.kind === "err" ? "alert" : "status"}>
+            {t.text}
+            {t.action && <button type="button" onClick={() => void doAction(t)}>{t.action.label}</button>}
+          </div>
+        ))}
       </div>
     </ToastCtx.Provider>
   );
@@ -67,11 +77,12 @@ export function useData<T>(load: () => Promise<T>, deps: unknown[] = []): T | un
 export function useAction() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const run = useCallback(async (fn: () => Promise<void | string>) => {
+  const run = useCallback(async (fn: () => Promise<void | string | { text: string; undo: () => Promise<void> }>) => {
     setBusy(true);
     try {
       const msg = await fn();
-      if (msg) toast(msg);
+      if (typeof msg === "string") toast(msg);
+      else if (msg) toast(msg.text, "ok", { label: "Rückgängig", fn: msg.undo });
       return true;
     } catch (e) {
       toast((e as Error).message, "err");

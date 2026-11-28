@@ -3,8 +3,8 @@ import { PlanForm, SpendForm, useSaveNow } from "../components/Forms";
 import { cardDue, groupSums, monthSummary, outlook, periodOf, type Outlook } from "../lib/budget";
 import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
-import { copyPlan, deletePlanItem, saveGroupName, settleCard } from "../lib/store";
-import type { PlanItem } from "../lib/types";
+import { copyPlan, deleteBooking, deletePlanItem, saveGroupName, settleCard, undoSaving } from "../lib/store";
+import type { Booking, PlanItem } from "../lib/types";
 import { Bar, BankLogo, Empty, Link, Money, Sheet, useAction, useData, useSheetClose } from "../ui";
 import { COLORS } from "./Home";
 
@@ -92,7 +92,11 @@ export function PlanPage() {
             <div className="spread">
               {to && <span className="row nowrap small muted"><BankLogo id={to.bank} size={22} /> {euro(to.balance_cents)}{to.goal_cents ? ` von ${euro(to.goal_cents)}` : ""}</span>}
               {p.done
-                ? <span className="badge ok">✓ umgebucht</span>
+                ? <span className="row nowrap"><span className="badge ok">✓ umgebucht</span>
+                    <button className="small ghost undo" disabled={busy} onClick={() => {
+                      if (!window.confirm(`Sparrate „${p.name}“ zurücknehmen? Das Geld wird zurückgebucht.`)) return;
+                      void run(async () => { await undoSaving(p); return "Sparrate zurückgenommen."; });
+                    }}>↶</button></span>
                 : <button className="small" disabled={busy || !to} onClick={(e) => { void saveNow(p, e.currentTarget); }}>Jetzt umbuchen</button>}
             </div>
           </div>
@@ -118,9 +122,11 @@ export function PlanPage() {
               <b>{euro(spent)} <span className="muted small">/ {euro(p.amount_cents)}</span></b>
             </button>
             <Bar value={spent} max={p.amount_cents} over={left < 0} />
-            <div className="row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
-              <button className="small secondary" onClick={() => setSheet({ kind: "spend", item: p })}>− Ausgabe erfassen</button>
-            </div>
+            <PlanSpends list={bookings.filter((b) => b.plan_id === p.id && b.kind === "plan")} accName={(id) => acc(id)?.name ?? "–"}
+              busy={busy} onUndo={(b) => {
+                if (!window.confirm(`Ausgabe „${b.note}“ über ${euro(-b.amount_cents)} rückgängig machen? Der Betrag kommt zurück aufs Konto.`)) return;
+                void run(async () => { await deleteBooking(b.id); return "Ausgabe rückgängig gemacht."; });
+              }} onAdd={() => setSheet({ kind: "spend", item: p })} />
           </div>
         );
       })}
@@ -231,5 +237,28 @@ function GroupForm({ emoji, name }: { emoji: string; name: string }) {
       <p className="hint calc">Alle geplanten Ausgaben mit {emoji} zählen zu dieser Gruppe.</p>
       <button className="wide" disabled={busy}>Speichern</button>
     </form>
+  );
+}
+
+function PlanSpends({ list, accName, busy, onUndo, onAdd }: {
+  list: Booking[]; accName: (id: number) => string; busy: boolean; onUndo: (b: Booking) => void; onAdd: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="spread" style={{ marginTop: 8 }}>
+        {list.length > 0
+          ? <button type="button" className="linkbtn spends-toggle" onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {list.length} {list.length === 1 ? "Ausgabe" : "Ausgaben"}</button>
+          : <span />}
+        <button className="small secondary" onClick={onAdd}>− Ausgabe erfassen</button>
+      </div>
+      {open && list.map((b) => (
+        <div key={b.id} className="spendrow">
+          <span className="grow"><span>{b.note}</span><span className="muted small"> · {dateLabel(b.date)} · {accName(b.account_id)}</span></span>
+          <b>{euro(-b.amount_cents)}</b>
+          <button className="small ghost undo" disabled={busy} aria-label="Ausgabe rückgängig machen" onClick={() => onUndo(b)}>↶</button>
+        </div>
+      ))}
+    </>
   );
 }

@@ -45,11 +45,13 @@ export function CashPage() {
   const submit = () => run(async () => {
     if (c <= 0) throw new Error("Bitte einen Betrag über 0 eingeben.");
     const item = planItems.find((p) => p.id === planId);
-    if (mode === "out" && item) await spendOnPlan(item, c, wallet.id, note.trim());
-    else await addBooking(wallet.id, mode === "in" ? c : -c, note.trim() || (mode === "in" ? "Bargeld rein" : "Bar bezahlt"), mode === "in" ? "einzahlung" : "auszahlung");
+    const id = mode === "out" && item
+      ? await spendOnPlan(item, c, wallet.id, note.trim())
+      : await addBooking(wallet.id, mode === "in" ? c : -c, note.trim() || (mode === "in" ? "Bargeld rein" : "Bar bezahlt"), mode === "in" ? "einzahlung" : "auszahlung");
     vibrate();
     floatText(`${mode === "in" ? "+" : "−"}${euro(c)}`, btn.current, mode === "in" ? "#3EF0B1" : "#FF6B8B");
     setAmount(""); setNote(""); setPlanId(null);
+    return { text: `${mode === "in" ? "+" : "−"}${euro(c)} ${mode === "in" ? "eingenommen" : "ausgegeben"}.`, undo: () => deleteBooking(id) };
   });
 
   return (

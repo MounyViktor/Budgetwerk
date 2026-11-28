@@ -42,14 +42,15 @@ async function book(t: Tx, account_id: number, amount_cents: number, note: strin
   const acc = await t.get<Account>("accounts", account_id);
   if (!acc) throw new Error("Konto nicht gefunden.");
   await t.put("accounts", { ...acc, balance_cents: acc.balance_cents + amount_cents });
-  await t.add("bookings", { account_id, amount_cents, note, kind, date: today(), plan_id: null, month: null, ...extra });
+  return Number(await t.add("bookings", { account_id, amount_cents, note, kind, date: today(), plan_id: null, month: null, ...extra }));
 }
 
 // --- Buchungen ---
 
-export async function addBooking(account_id: number, amount_cents: number, note: string, kind: TxKind, extra: Partial<Booking> = {}) {
+/** Neue Buchung. Gibt die Nummer zurück, damit sie sich rückgängig machen lässt. */
+export async function addBooking(account_id: number, amount_cents: number, note: string, kind: TxKind, extra: Partial<Booking> = {}): Promise<number> {
   if (!amount_cents) throw new Error("Bitte einen Betrag eingeben.");
-  await tx(["accounts", "bookings"], "readwrite", (t) => book(t, account_id, amount_cents, note, kind, extra));
+  return tx(["accounts", "bookings"], "readwrite", (t) => book(t, account_id, amount_cents, note, kind, extra));
 }
 
 export async function transfer(from: number, to: number, amount_cents: number, note: string) {
@@ -185,15 +186,15 @@ export async function savePlanItem(p: Omit<PlanItem, "id"> & { id?: number }) {
 export async function deletePlanItem(id: number) {
   await tx(["plan", "bookings"], "readwrite", async (t) => {
     // Buchungen bleiben, sie verlieren nur die Zuordnung zum Posten.
-    for (const b of await t.byIndex<Booking>("bookings", "plan_id", id)) await t.put("bookings", { ...b, plan_id: null, kind: "auszahlung" });
+    for (const b of await t.byIndex<Booking>("bookings", "plan_id", id)) await t.put("bookings", { ...b, plan_id: null, kind: b.kind === "plan" ? "auszahlung" : b.kind });
     await t.delete("plan", id);
   });
 }
 
 /** Ausgabe zu einem Planposten erfassen: verringert das Quellkonto. */
-export async function spendOnPlan(item: PlanItem, amount_cents: number, account_id: number, note: string) {
+export async function spendOnPlan(item: PlanItem, amount_cents: number, account_id: number, note: string): Promise<number> {
   if (amount_cents <= 0) throw new Error("Bitte einen Betrag über 0 eingeben.");
-  await addBooking(account_id, -amount_cents, note || item.name, "plan", { plan_id: item.id, month: item.month });
+  return addBooking(account_id, -amount_cents, note || item.name, "plan", { plan_id: item.id, month: item.month });
 }
 
 /** Sparrate umbuchen: vom Quellkonto aufs Sparkonto. */
@@ -201,9 +202,23 @@ export async function executeSaving(item: PlanItem) {
   if (item.done) throw new Error("Diese Sparrate ist schon umgebucht.");
   if (!item.target_account_id) throw new Error("Bitte zuerst ein Sparkonto wählen.");
   await tx(["accounts", "bookings", "plan"], "readwrite", async (t) => {
-    if (item.account_id) await book(t, item.account_id, -item.amount_cents, `Sparen: ${item.name}`, "sparen", { month: item.month });
-    await book(t, item.target_account_id!, item.amount_cents, `Sparen: ${item.name}`, "sparen", { month: item.month });
+    if (item.account_id) await book(t, item.account_id, -item.amount_cents, `Sparen: ${item.name}`, "sparen", { month: item.month, plan_id: item.id });
+    await book(t, item.target_account_id!, item.amount_cents, `Sparen: ${item.name}`, "sparen", { month: item.month, plan_id: item.id });
     await t.put("plan", { ...item, done: true });
+  });
+}
+
+/** Sparrate zurücknehmen: Umbuchung löschen, Kontostände zurückrechnen */
+export async function undoSaving(item: PlanItem) {
+  await tx(["accounts", "bookings", "plan"], "readwrite", async (t) => {
+    const list = (await t.byIndex<Booking>("bookings", "plan_id", item.id)).filter((b) => b.kind === "sparen");
+    if (!list.length) throw new Error("Diese Umbuchung stammt aus einer älteren Version. Bitte unter Konten die beiden Buchungen löschen.");
+    for (const b of list) {
+      const acc = await t.get<Account>("accounts", b.account_id);
+      if (acc) await t.put("accounts", { ...acc, balance_cents: acc.balance_cents - b.amount_cents });
+      await t.delete("bookings", b.id);
+    }
+    await t.put("plan", { ...item, done: false });
   });
 }
 
@@ -301,6 +316,21 @@ export async function loadTasks(): Promise<{ tasks: Task[]; projects: Project[] 
     tasks: await t.all<Task>("tasks"),
     projects: (await t.all<Project>("projects")).sort((a, b) => (a.order ?? a.id) - (b.order ?? b.id)),
   }));
+}
+
+// --- Tagesablauf: Startzeit und Reihenfolge je Tag ---
+
+export interface DayPlan { start: string | null; order: number[] }
+
+export async function getDayPlan(date: string): Promise<DayPlan> {
+  return tx(["meta"], "readonly", async (t) => ({ start: null, order: [], ...((await t.get<DayPlan>("meta", `dayplan:${date}`)) ?? {}) }));
+}
+
+export async function saveDayPlan(date: string, patch: Partial<DayPlan>) {
+  await tx(["meta"], "readwrite", async (t) => {
+    const old = (await t.get<DayPlan>("meta", `dayplan:${date}`)) ?? { start: null, order: [] };
+    await t.put("meta", { ...old, ...patch }, `dayplan:${date}`);
+  });
 }
 
 /** Findet ein Projekt per Name (für "#name" in der Schnelleingabe) oder legt es an. */

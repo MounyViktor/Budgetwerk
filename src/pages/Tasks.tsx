@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { Check, FocusTimer, longDate, PRIO, ProjectForm, TaskForm, TaskRow, useToggle } from "../components/TaskParts";
 import { dateLabel, today } from "../lib/format";
-import { clearDone, loadTasks, moveTasks, projectByName, saveTask, toggleTask, type NewTask } from "../lib/store";
-import { addDays, durationLabel, groupOpen, layoutDay, minutesOf, parseQuick, plannedMinutes, sortTasks, timeOf, WD_SHORT, weekday, weekStart, WEEKDAYS } from "../lib/tasks";
+import { clearDone, getDayPlan, loadTasks, moveTasks, projectByName, saveDayPlan, saveTask, toggleTask, type NewTask } from "../lib/store";
+import { addDays, DEFAULT_MIN, durationLabel, groupOpen, minutesOf, nowRounded, orderDay, parseQuick, plannedMinutes, scheduleDay, sortTasks, timeOf, weekday, WEEKDAYS } from "../lib/tasks";
 import type { Project, Task } from "../lib/types";
-import { Bar, Donut, Empty, Sheet, useAction, useData } from "../ui";
+import { Bar, Empty, Sheet, useAction, useData } from "../ui";
 
 type View = "tag" | "liste" | "projekte";
 type SheetState = { kind: "task"; task?: Task; preset?: Partial<NewTask> } | { kind: "project"; project?: Project } | null;
 
-const PX = 1.1; // Pixel pro Minute im Tagesplan
 
 export function TasksPage({ initialView }: { initialView?: View }) {
   const data = useData(loadTasks);
@@ -34,14 +33,14 @@ export function TasksPage({ initialView }: { initialView?: View }) {
     <div className="stagger">
       <h1>Aufgaben</h1>
       <div className="seg onbgseg">
-        <button className={view === "tag" ? "on" : ""} onClick={() => setView("tag")}>Tagesplan</button>
+        <button className={view === "tag" ? "on" : ""} onClick={() => setView("tag")}>Tagesablauf</button>
         <button className={view === "liste" ? "on" : ""} onClick={() => setView("liste")}>Alle</button>
         <button className={view === "projekte" ? "on" : ""} onClick={() => setView("projekte")}>Projekte</button>
       </div>
 
       {view !== "projekte" && <QuickAdd defaultDate={view === "tag" ? day : null} projectId={view === "liste" ? projectFilter : null} />}
 
-      {view === "tag" && <DayView tasks={tasks} day={day} setDay={setDay} row={row} onNew={(preset) => setSheet({ kind: "task", preset })} onOpen={open} proj={proj} onToggle={onToggle} />}
+      {view === "tag" && <DayFlow tasks={tasks} day={day} setDay={setDay} row={row} onNew={(preset) => setSheet({ kind: "task", preset })} onOpen={open} proj={proj} onToggle={onToggle} />}
 
       {view === "liste" && (
         <ListView tasks={tasks} projects={projects} row={row} search={search} setSearch={setSearch} projectFilter={projectFilter} setProjectFilter={setProjectFilter} />
@@ -98,7 +97,7 @@ function QuickAdd({ defaultDate, projectId }: { defaultDate: string | null; proj
     void run(async () => {
       const pid = q.project ? await projectByName(q.project) : projectId;
       const date = q.date ?? defaultDate;
-      await saveTask({ title: q.title, notes: "", kind: q.time ? "termin" : "aufgabe", project_id: pid, date, time: date ? q.time : null,
+      await saveTask({ title: q.title, notes: "", kind: "aufgabe", project_id: pid, date, time: null,
         duration_min: q.duration, priority: q.priority, repeat: "nie", subtasks: [] });
       setText("");
       return `„${q.title}“ ${date ? `für ${longDate(date).replace(/^(Heute|Morgen|Gestern)$/, (x) => x.toLowerCase())} ` : ""}angelegt.`;
@@ -107,13 +106,12 @@ function QuickAdd({ defaultDate, projectId }: { defaultDate: string | null; proj
   return (
     <form className="quick-add" onSubmit={submit}>
       <div className="qa-row">
-        <input type="text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Neu: z. B. Zahnarzt morgen 14:30 1h !!" aria-label="Schnelleingabe" enterKeyHint="done" />
+        <input type="text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Neu: z. B. Wäsche 45min !! #Haushalt" aria-label="Schnelleingabe" enterKeyHint="done" />
         <button disabled={busy || !q} aria-label="Hinzufügen">＋</button>
       </div>
-      {q && (q.date || q.time || q.duration || q.priority || q.project) && (
+      {q && (q.date || q.duration || q.priority || q.project) && (
         <div className="qa-preview">
           {q.date && <span>📅 {longDate(q.date)}</span>}
-          {q.time && <span>🕒 {q.time}</span>}
           {q.duration && <span>⏱ {durationLabel(q.duration)}</span>}
           {q.priority > 0 && <span><i className="dot" style={{ background: PRIO[q.priority].color }} />{PRIO[q.priority].label}</span>}
           {q.project && <span>#{q.project}</span>}
@@ -123,130 +121,126 @@ function QuickAdd({ defaultDate, projectId }: { defaultDate: string | null; proj
   );
 }
 
-// --- Tagesplan ---
+// --- Tagesablauf ---
 
-function DayView({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
+function DayFlow({ tasks, day, setDay, row, onNew, onOpen, proj, onToggle }: {
   tasks: Task[]; day: string; setDay: (d: string) => void; row: (t: Task, showDate?: boolean) => ReactElement;
   onNew: (preset: Partial<NewTask>) => void; onOpen: (t: Task) => void; proj: (id: number | null) => Project | undefined;
   onToggle: (t: Task) => (el: HTMLElement) => void;
 }) {
   const { busy, run } = useAction();
-  const t0 = today();
-  const ws = weekStart(day);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
-  const ofDay = tasks.filter((t) => t.date === day).sort(sortTasks);
-  const overdue = day === t0 ? tasks.filter((t) => !t.done && t.date && t.date < t0).sort(sortTasks) : [];
-  const allDay = ofDay.filter((t) => !t.time);
-  const blocks = layoutDay(ofDay);
-  const doneCount = ofDay.filter((t) => t.done).length;
-  const planned = plannedMinutes(ofDay);
+  const plan = useData(() => getDayPlan(day), [day]);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const id = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(id); }, []);
   const [dir, setDir] = useState<"l" | "r">("r");
+  if (!plan) return null;
+  const t0 = today();
+  const isToday = day === t0;
+  const ofDay = tasks.filter((t) => t.date === day);
+  const open = orderDay(ofDay.filter((t) => !t.done), plan.order);
+  const done = ofDay.filter((t) => t.done).sort((a, b) => (a.completed_at ?? "").localeCompare(b.completed_at ?? ""));
+  const overdue = isToday ? tasks.filter((t) => !t.done && t.date && t.date < t0).sort(sortTasks) : [];
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const floating = !plan.start; // ohne feste Startzeit: heute ab jetzt, sonst ab 9 Uhr
+  const startMin = plan.start ? minutesOf(plan.start) : isToday ? nowRounded(now) : 9 * 60;
+  const slots = scheduleDay(open, startMin);
+  const endMin = slots.length ? slots[slots.length - 1].end : startMin;
   const go = (d: string) => { setDir(d > day ? "r" : "l"); setDay(d); };
+  const move = (idx: number, by: -1 | 1) => {
+    const ids = open.map((t) => t.id);
+    const j = idx + by;
+    if (j < 0 || j >= ids.length) return;
+    [ids[idx], ids[j]] = [ids[j], ids[idx]];
+    void run(() => saveDayPlan(day, { order: ids }));
+  };
+  const dayName = isToday ? "Heute" : day === addDays(t0, 1) ? "Morgen" : day === addDays(t0, -1) ? "Gestern" : WEEKDAYS[weekday(day)];
+  const current = isToday ? slots.find((x) => x.start <= nowMin && nowMin < x.end) : undefined;
 
   return (
     <>
-      <div className="weekstrip">
-        <button className="ghost" onClick={() => go(addDays(day, -7))} aria-label="Vorige Woche">‹</button>
-        <div className="days" key={ws}>
-          {week.map((d) => {
-            const n = tasks.filter((t) => t.date === d && !t.done).length;
-            return (
-              <button key={d} className={`wd${d === day ? " on" : ""}${d === t0 ? " today" : ""}`} onClick={() => go(d)}>
-                <small>{WD_SHORT[weekday(d)]}</small><b>{Number(d.slice(8))}</b><i className={n ? "has" : ""}>{n > 0 ? n : ""}</i>
-              </button>
-            );
-          })}
-        </div>
-        <button className="ghost" onClick={() => go(addDays(day, 7))} aria-label="Nächste Woche">›</button>
+      <div className="monthnav daynav">
+        <button className="ghost" onClick={() => go(addDays(day, -1))} aria-label="Vortag">‹</button>
+        <strong key={day} className={`slide-${dir}`}>{dayName}<small>{WEEKDAYS[weekday(day)]}, {dateLabel(day)}</small></strong>
+        <button className="ghost" onClick={() => go(addDays(day, 1))} aria-label="Nächster Tag">›</button>
       </div>
 
       <div className={`card daycard slide-${dir}`} key={day}>
-        <Donut size={74} stroke={9} parts={[{ value: doneCount, color: "#3EF0B1", label: "Erledigt" }, { value: ofDay.length - doneCount, color: "#E3E8F2", label: "Offen" }]}>
-          <strong className="mini">{doneCount}/{ofDay.length}</strong>
-        </Donut>
-        <div className="grow">
-          <strong className="dayname">{day === t0 ? "Heute" : WEEKDAYS[weekday(day)]}</strong>
-          <div className="muted small">{WEEKDAYS[weekday(day)]}, {dateLabel(day)} {day.slice(0, 4)}</div>
-          <div className="muted small">{ofDay.length ? `${ofDay.length - doneCount} offen${planned ? ` · ${durationLabel(planned)} geplant` : ""}` : "Nichts geplant"}</div>
+        <div className="dayrange">
+          <label className="timebox">
+            <small>Start</small>
+            <input type="time" value={timeOf(startMin)} onChange={(e) => e.target.value && void run(() => saveDayPlan(day, { start: e.target.value }))} aria-label="Startzeit" />
+          </label>
+          <span className="arrow" aria-hidden="true">→</span>
+          <div className="timebox end"><small>Fertig um</small><b>{open.length ? timeOf(endMin) : "–"}</b></div>
         </div>
-        {day !== t0 && <button className="small secondary" onClick={() => go(t0)}>Heute</button>}
+        <div className="muted small center" style={{ marginTop: 6 }}>
+          {open.length ? `${open.length} offen · ${durationLabel(plannedMinutes(open))}` : ofDay.length ? "Alles erledigt 🎉" : "Noch nichts für diesen Tag"}
+          {done.length > 0 && ` · ${done.length} erledigt`}
+          {floating && isToday && open.length > 0 && " · Start ab jetzt"}
+        </div>
+        {open.length > 0 && (
+          <div className="row center-row" style={{ marginTop: 10 }}>
+            {isToday && <button className="small secondary" disabled={busy} onClick={() => run(() => saveDayPlan(day, { start: timeOf(nowRounded()) }))}>⟳ Ab jetzt</button>}
+            {plan.start && <button className="small secondary" disabled={busy} onClick={() => run(() => saveDayPlan(day, { start: null }))}>Startzeit lösen</button>}
+          </div>
+        )}
       </div>
 
       {overdue.length > 0 && (
         <>
-          <div className="spread"><h2>Überfällig</h2>
-            <button className="small onbgbtn" disabled={busy} onClick={() => run(async () => { await moveTasks(overdue.map((t) => t.id), t0); return `${overdue.length} auf heute verschoben.`; })}>Alle auf heute</button>
+          <div className="spread"><h2>Von früher offen</h2>
+            <button className="small onbgbtn" disabled={busy} onClick={() => run(async () => { await moveTasks(overdue.map((t) => t.id), t0); return `${overdue.length} auf heute geholt.`; })}>Alle auf heute</button>
           </div>
           <div className="card list tasklist">{overdue.map((t) => row(t, true))}</div>
         </>
       )}
 
-      {allDay.length > 0 && (
-        <>
-          <h2>Ohne Uhrzeit</h2>
-          <div className="card list tasklist">{allDay.map((t) => row(t))}</div>
-        </>
-      )}
-
-      <h2>Zeitplan</h2>
-      <Timeline day={day} blocks={blocks} onNew={(time) => onNew({ date: day, time, duration_min: 60, kind: "termin" })} onOpen={onOpen} proj={proj} onToggle={onToggle} />
-      {!ofDay.length && !overdue.length && <p className="onbg small center">Tippe in den Zeitplan, um zu einer Uhrzeit etwas einzutragen.</p>}
-    </>
-  );
-}
-
-function Timeline({ day, blocks, onNew, onOpen, proj, onToggle }: {
-  day: string; blocks: ReturnType<typeof layoutDay>; onNew: (time: string) => void; onOpen: (t: Task) => void;
-  proj: (id: number | null) => Project | undefined; onToggle: (t: Task) => (el: HTMLElement) => void;
-}) {
-  const first = Math.min(7, ...blocks.map((b) => Math.floor(b.start / 60)));
-  const last = Math.max(22, ...blocks.map((b) => Math.ceil(b.end / 60)));
-  const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const id = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(id); }, []);
-  const ref = useRef<HTMLDivElement>(null);
-  const isToday = day === today();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  useEffect(() => {
-    // Beim Öffnen zur aktuellen Uhrzeit bzw. zum ersten Termin scrollen ist auf dem Handy zu sprunghaft – nur innerhalb der Karte.
-    const el = ref.current;
-    if (!el) return;
-    const target = isToday ? nowMin : blocks[0]?.start ?? 8 * 60;
-    el.scrollTop = Math.max(0, (target - first * 60) * PX - 60);
-  }, [day]); // eslint-disable-line react-hooks/exhaustive-deps
-  const click = (e: MouseEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const min = first * 60 + Math.floor((e.clientY - r.top) / PX / 30) * 30;
-    onNew(timeOf(Math.max(0, Math.min(23 * 60 + 30, min))));
-  };
-  return (
-    <div className="card timeline" ref={ref}>
-      <div className="tl-inner" style={{ height: (last - first) * 60 * PX + 10 }}>
-        {hours.map((h) => (
-          <div key={h} className="tl-hour" style={{ top: (h - first) * 60 * PX }}><span>{String(h).padStart(2, "0")}:00</span></div>
-        ))}
-        <div className="tl-grid" onClick={click} />
-        {isToday && nowMin >= first * 60 && nowMin <= last * 60 && <div className="tl-now" style={{ top: (nowMin - first * 60) * PX }} />}
-        {blocks.map((b, i) => {
-          const p = proj(b.task.project_id);
-          const color = p?.color ?? (b.task.kind === "termin" ? "#4AA8FF" : "#8C6CFF");
-          const h = (b.end - b.start) * PX;
+      <div className="spread"><h2>Ablauf</h2>
+        <button className="small onbgbtn" disabled={busy} onClick={() => run(async () => {
+          await saveTask({ title: "Pause", notes: "", kind: "aufgabe", project_id: null, date: day, time: null, duration_min: 15, priority: 0, repeat: "nie", subtasks: [] });
+        })}>☕ Pause</button>
+      </div>
+      {!open.length && <Empty icon="🧭" title="Kein Ablauf geplant">Füge oben Aufgaben hinzu. Sie werden hintereinander eingeplant – mit Beginn und Ende.</Empty>}
+      <ol className="flow-list">
+        {slots.map((sl, i) => {
+          const p = proj(sl.task.project_id);
+          const late = isToday && sl.end <= nowMin;
+          const isNow = current?.task.id === sl.task.id;
           return (
-            <div key={b.task.id} className={`tl-block${b.task.done ? " done" : ""}`} onClick={() => onOpen(b.task)}
-              style={{ top: (b.start - first * 60) * PX, height: h - 2, left: `calc(52px + (100% - 58px) * ${b.col / b.cols})`, width: `calc((100% - 58px) / ${b.cols} - 3px)`,
-                background: color + "2E", borderLeftColor: color, animationDelay: `${i * 50}ms` }}>
-              <div className="tl-head">
-                {h >= 30 && <Check done={b.task.done} onToggle={onToggle(b.task)} color={color} />}
-                <div className="grow">
-                  <div className="tt">{b.task.title}</div>
-                  {h >= 44 && <div className="meta">{b.task.time}–{timeOf(b.end)}{p ? ` · ${p.emoji} ${p.name}` : ""}</div>}
+            <li key={sl.task.id} className={`flow-step${isNow ? " now" : ""}${late ? " late" : ""}`} style={{ animationDelay: `${i * 40}ms` }}>
+              <div className="flow-time"><b>{timeOf(sl.start)}</b><span>{timeOf(sl.end)}</span></div>
+              <div className="flow-card card" onClick={() => onOpen(sl.task)} role="button" tabIndex={0}>
+                <div className="flow-head">
+                  <Check done={false} onToggle={onToggle(sl.task)} color={p?.color} />
+                  <div className="grow">
+                    <div className="tt">{sl.task.title}</div>
+                    <div className="meta">
+                      <span>⏱ {sl.estimated ? `~${DEFAULT_MIN} min` : durationLabel(sl.task.duration_min)}</span>
+                      {isNow && <span className="nowtag">läuft · noch {durationLabel(sl.end - nowMin)}</span>}
+                      {late && !isNow && <span className="neg">Zeit vorbei</span>}
+                      {sl.task.subtasks.length > 0 && <span>☑ {sl.task.subtasks.filter((x) => x.done).length}/{sl.task.subtasks.length}</span>}
+                      {p && <span className="pchip" style={{ background: p.color + "26" }}>{p.emoji} {p.name}</span>}
+                    </div>
+                  </div>
+                  <div className="movebtns" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" className="ghost" disabled={i === 0 || busy} onClick={() => move(i, -1)} aria-label="Nach oben">▲</button>
+                    <button type="button" className="ghost" disabled={i === slots.length - 1 || busy} onClick={() => move(i, 1)} aria-label="Nach unten">▼</button>
+                  </div>
                 </div>
               </div>
-            </div>
+            </li>
           );
         })}
-      </div>
-    </div>
+      </ol>
+      {open.length > 0 && <p className="onbg small center">Reihenfolge mit ▲▼ ändern. Aufgaben ohne Dauer zählen mit {DEFAULT_MIN} min.</p>}
+
+      {done.length > 0 && (
+        <details className="donebox">
+          <summary>Erledigt ({done.length})</summary>
+          <div className="card list tasklist">{done.map((t) => row(t))}</div>
+        </details>
+      )}
+    </>
   );
 }
 
@@ -294,31 +288,29 @@ function ListView({ tasks, projects, row, search, setSearch, projectFilter, setP
 
 /** Karte für die Übersicht: was heute ansteht */
 export function TodayCard() {
-  const data = useData(loadTasks);
+  const data = useData(async () => ({ ...(await loadTasks()), plan: await getDayPlan(today()) }));
   const toggle = useToggle();
-  if (!data) return null;
+  if (!data || !data.tasks.length) return null;
   const t0 = today();
-  const todays = data.tasks.filter((t) => t.date === t0).sort(sortTasks);
+  const todays = data.tasks.filter((t) => t.date === t0);
+  const openT = orderDay(todays.filter((t) => !t.done), data.plan.order);
   const overdue = data.tasks.filter((t) => !t.done && t.date && t.date < t0).length;
-  const openT = todays.filter((t) => !t.done);
-  if (!data.tasks.length) return null;
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const next = openT.find((t) => t.time && minutesOf(t.time) >= nowMin);
+  const slots = scheduleDay(openT, data.plan.start ? minutesOf(data.plan.start) : nowRounded());
+  const end = slots.length ? slots[slots.length - 1].end : null;
   return (
     <>
       <h2>Heute zu tun</h2>
       <div className="card todaycard">
         <a href="#/aufgaben" className="plain spread">
-          <span><strong>{openT.length ? `${openT.length} offen` : "Alles erledigt 🎉"}</strong>{overdue > 0 && <span className="neg small"> · {overdue} überfällig</span>}</span>
-          <span className="muted small">{next ? `Als Nächstes ${next.time}` : ""} ›</span>
+          <span><strong>{openT.length ? `${openT.length} offen` : "Alles erledigt 🎉"}</strong>{overdue > 0 && <span className="neg small"> · {overdue} von früher</span>}</span>
+          <span className="muted small">{end != null ? `fertig um ${timeOf(end)}` : ""} ›</span>
         </a>
         {todays.length > 0 && <Bar value={todays.length - openT.length} max={todays.length} />}
         <div className="list tasklist flat">
-          {openT.slice(0, 4).map((t) => (
-            <div key={t.id} className="taskrow">
-              <Check done={false} onToggle={(el) => { void toggle(t, el, toggleTask); }} />
-              <a href="#/aufgaben" className="grow plain"><div className="tt">{t.title}</div>{t.time && <div className="meta"><span>🕒 {t.time}</span></div>}</a>
+          {slots.slice(0, 4).map((sl) => (
+            <div key={sl.task.id} className="taskrow">
+              <Check done={false} onToggle={(el) => { void toggle(sl.task, el, toggleTask); }} />
+              <a href="#/aufgaben" className="grow plain"><div className="tt">{sl.task.title}</div><div className="meta"><span>{timeOf(sl.start)}–{timeOf(sl.end)}</span></div></a>
             </div>
           ))}
         </div>

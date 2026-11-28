@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { dateLabel, today } from "../lib/format";
-import { saveFile, vibrate } from "../lib/device";
+import { vibrate } from "../lib/device";
 import { deleteTask, patchTask, saveProject, saveTask, deleteProject, toggleTask, type NewTask } from "../lib/store";
-import { addDays, durationLabel, REPEAT_LABEL, taskToIcs, weekday, WD_SHORT } from "../lib/tasks";
+import { addDays, DEFAULT_MIN, durationLabel, REPEAT_LABEL, weekday, WD_SHORT } from "../lib/tasks";
 import type { Project, Repeat, Subtask, Task } from "../lib/types";
 import { useAction, useConfetti, useSheetClose } from "../ui";
 
@@ -42,11 +42,10 @@ export function TaskRow({ task, project, onToggle, onOpen, showDate }: {
     <div className={`taskrow${task.done ? " done" : ""}`} onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}>
       <Check done={task.done} onToggle={onToggle} color={PRIO[task.priority].color !== "transparent" ? PRIO[task.priority].color : undefined} />
       <div className="grow">
-        <div className="tt">{task.kind === "termin" && "📅 "}{task.title}</div>
+        <div className="tt">{task.title}</div>
         <div className="meta">
           {showDate && task.date && <span className={overdue ? "neg" : ""}>{longDate(task.date)}</span>}
-          {task.time && <span>🕒 {task.time}</span>}
-          {task.duration_min ? <span>⏱ {durationLabel(task.duration_min)}</span> : null}
+          <span>⏱ {task.duration_min ? durationLabel(task.duration_min) : `~${DEFAULT_MIN} min`}</span>
           {task.repeat !== "nie" && <span>↻ {REPEAT_LABEL[task.repeat]}</span>}
           {task.subtasks.length > 0 && <span>☑ {subDone}/{task.subtasks.length}</span>}
           {task.notes && <span>📝</span>}
@@ -85,9 +84,7 @@ export function TaskForm({ task, projects, preset, onFocus }: {
   const { busy, run } = useAction();
   const base: Partial<NewTask> = task ?? preset ?? {};
   const [title, setTitle] = useState(base.title ?? "");
-  const [kind, setKind] = useState<Task["kind"]>(base.kind ?? "aufgabe");
   const [date, setDate] = useState(base.date ?? "");
-  const [time, setTime] = useState(base.time ?? "");
   const [duration, setDuration] = useState<number | null>(base.duration_min ?? null);
   const [priority, setPriority] = useState<Task["priority"]>(base.priority ?? 0);
   const [projectId, setProjectId] = useState<number | null>(base.project_id ?? null);
@@ -97,7 +94,7 @@ export function TaskForm({ task, projects, preset, onFocus }: {
   const [newSub, setNewSub] = useState("");
 
   const data = (): NewTask => ({
-    ...(task ?? {}), title, kind, date: date || null, time: date && time ? time : null, duration_min: duration,
+    ...(task ?? {}), title, kind: "aufgabe", date: date || null, time: null, duration_min: duration,
     priority, project_id: projectId, repeat: date ? repeat : "nie", notes: notes.trim(), subtasks,
   });
   const submit = (e: FormEvent) => {
@@ -114,10 +111,6 @@ export function TaskForm({ task, projects, preset, onFocus }: {
   return (
     <form onSubmit={submit} className="taskform">
       <input type="text" className="bigtitle" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Was ist zu tun?" autoFocus={!task} aria-label="Titel" />
-      <div className="seg">
-        <button type="button" className={kind === "aufgabe" ? "on" : ""} onClick={() => setKind("aufgabe")}>✓ Aufgabe</button>
-        <button type="button" className={kind === "termin" ? "on" : ""} onClick={() => setKind("termin")}>📅 Termin</button>
-      </div>
 
       <div className="field">
         <label>Wann?</label>
@@ -126,17 +119,18 @@ export function TaskForm({ task, projects, preset, onFocus }: {
             <button key={l} type="button" className={`chip${date === d ? " on" : ""}`} onClick={() => setDate(d)}>{l}</button>
           ))}
         </div>
-        <div className="grid2">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" />
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={!date} aria-label="Uhrzeit" />
-        </div>
-        {time && <button type="button" className="linkbtn" onClick={() => setTime("")}>Uhrzeit entfernen</button>}
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" />
       </div>
 
       <div className="field">
-        <label>Dauer</label>
+        <label>Wie lange dauert es?</label>
         <div className="chips tight">
           {DURATIONS.map((d) => <button key={d} type="button" className={`chip${duration === d ? " on" : ""}`} onClick={() => setDuration(duration === d ? null : d)}>{durationLabel(d)}</button>)}
+        </div>
+        <div className="row">
+          <input type="text" inputMode="numeric" className="mininput" value={duration ?? ""} placeholder={String(DEFAULT_MIN)}
+            onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 3)); setDuration(n || null); }} aria-label="Dauer in Minuten" />
+          <span className="hint" style={{ margin: 0 }}>Minuten{duration ? "" : ` – ohne Angabe rechnet der Tagesablauf mit ${DEFAULT_MIN} min`}</span>
         </div>
       </div>
 
@@ -196,10 +190,6 @@ export function TaskForm({ task, projects, preset, onFocus }: {
       {task && (
         <div className="taskactions">
           {onFocus && !task.done && <button type="button" className="secondary small" onClick={() => { close(); onFocus(task); }}>🎯 Fokus starten</button>}
-          {task.date && <button type="button" className="secondary small" disabled={busy} onClick={() => run(async () => {
-            const r = await saveFile(new File([taskToIcs(task)], `${task.title.replace(/[^\p{L}\d -]/gu, "").slice(0, 40) || "Termin"}.ics`, { type: "text/calendar" }));
-            return r === "cancelled" ? undefined : "Kalenderdatei erstellt.";
-          })}>📆 In Kalender</button>}
           {!task.done && <button type="button" className="secondary small" disabled={busy} onClick={() => run(async () => {
             await patchTask(task.id, { date: addDays(task.date && task.date > t ? task.date : t, 1) }); close(); return "Verschoben.";
           })}>→ Einen Tag später</button>}

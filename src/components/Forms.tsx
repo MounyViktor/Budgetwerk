@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { BANKS, bank, KIND_LABEL } from "../lib/banks";
 import { euro, parseEuro } from "../lib/format";
-import { addBooking, executeSaving, saveAccount, savePlanItem, saveRecurring, spendOnPlan, transfer } from "../lib/store";
+import { addBooking, deleteBooking, executeSaving, undoSaving, saveAccount, savePlanItem, saveRecurring, spendOnPlan, transfer } from "../lib/store";
 import type { Account, AccountKind, BankId, PlanItem, Recurring } from "../lib/types";
 import { vibrate } from "../lib/device";
 import { AccountSelect, BankLogo, MoneyInput, toInput, useAction, useConfetti, useSheetClose } from "../ui";
@@ -98,10 +98,10 @@ export function BookingForm({ account, direction }: { account: Account; directio
     const c = cents(amount);
     void run(async () => {
       if (c <= 0) throw new Error("Bitte einen Betrag über 0 eingeben.");
-      await addBooking(account.id, direction === "in" ? c : -c, note.trim() || (direction === "in" ? "Einzahlung" : "Auszahlung"), direction === "in" ? "einzahlung" : "auszahlung");
+      const id = await addBooking(account.id, direction === "in" ? c : -c, note.trim() || (direction === "in" ? "Einzahlung" : "Auszahlung"), direction === "in" ? "einzahlung" : "auszahlung");
       vibrate();
       close();
-      return `${direction === "in" ? "+" : "−"}${euro(c)} gebucht.`;
+      return { text: `${direction === "in" ? "+" : "−"}${euro(c)} gebucht.`, undo: () => deleteBooking(id) };
     });
   };
   return (
@@ -305,10 +305,10 @@ export function SpendForm({ accounts, item, left }: { accounts: Account[]; item:
     e.preventDefault();
     void run(async () => {
       if (!account) throw new Error("Bitte ein Konto wählen.");
-      await spendOnPlan(item, cents(amount), account, note.trim());
+      const id = await spendOnPlan(item, cents(amount), account, note.trim());
       vibrate();
       close();
-      return `${item.emoji} ${euro(cents(amount))} erfasst.`;
+      return { text: `${item.emoji} ${euro(cents(amount))} erfasst.`, undo: () => deleteBooking(id) };
     });
   };
   return (
@@ -333,6 +333,6 @@ export function useSaveNow() {
     vibrate(30);
     const r = el?.getBoundingClientRect();
     confetti(r ? r.left + r.width / 2 : undefined, r ? r.top : undefined);
-    return `${item.emoji} ${euro(item.amount_cents)} gespart!`;
+    return { text: `${item.emoji} ${euro(item.amount_cents)} gespart!`, undo: () => undoSaving({ ...item, done: true }) };
   });
 }
