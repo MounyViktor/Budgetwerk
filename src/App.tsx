@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isInstalled, isIos, requestPersistence } from "./lib/device";
 import { AccountDetail, AccountsList } from "./pages/Accounts";
 import { CashPage } from "./pages/Cash";
@@ -62,12 +62,14 @@ function AutoSync() {
 export function App() {
   const route = useRoute();
   const teilewerk = route.startsWith("/teilewerk");
+  const lastRoute = useRef("/");
+  if (!teilewerk) lastRoute.current = route;
   useEffect(() => { void requestPersistence(); }, []);
   return (
     <ToastProvider>
       <AutoSync />
       <div className="bg" aria-hidden="true"><i /><i /><i /></div>
-      {teilewerk && <TeilewerkFrame />}
+      {teilewerk && <TeilewerkFrame backTo={lastRoute.current} />}
       <main hidden={teilewerk}>
         <InstallHint />
         <div className="page" key={route.split("?")[0]}>

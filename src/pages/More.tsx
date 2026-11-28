@@ -12,7 +12,7 @@ export function More() {
       <h1>Mehr</h1>
 
       <div className="card list menu">
-        <a href="#/teilewerk" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./teilewerk/icon-192.png" alt="" /><span><strong>Teilewerk</strong><br /><span className="muted small">Lager, Verkäufe, Rechnungen</span></span></span><span className="chev">›</span></a>
+        <a href="#/teilewerk" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./teilewerk-logo.png" alt="" /><span><strong>Teilewerk</strong><br /><span className="muted small">Lager, Verkäufe, Rechnungen</span></span></span><span className="chev">›</span></a>
         <a href="#/konten" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🏦</span><span><strong>Konten</strong><br /><span className="muted small">Kontostände, Buchungen, Umbuchen</span></span></span><span className="chev">›</span></a>
         <a href="#/bargeld" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./banks/bargeld.png" alt="" /><span><strong>Bargeld</strong><br /><span className="muted small">Geldbeutel und Abhebungen</span></span></span><span className="chev">›</span></a>
         <a href="#/fix" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🔁</span><span><strong>Gehalt & Fixkosten</strong><br /><span className="muted small">Budgetmonat, monatlich und jährlich</span></span></span><span className="chev">›</span></a>

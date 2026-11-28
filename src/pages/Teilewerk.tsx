@@ -4,12 +4,11 @@ import { useState } from "react";
  * Teilewerk läuft als eigene App unter ./teilewerk/ (gleiche Adresse, eigene Daten) und wird hier
  * im Vollbild eingebettet. So bleiben Teilewerks Navigation und Aussehen unverändert.
  */
-export function TeilewerkFrame() {
+export function TeilewerkFrame({ backTo }: { backTo: string }) {
   const [loaded, setLoaded] = useState(false);
-  const back = () => {
-    if (window.history.length > 1) window.history.back();
-    else window.location.hash = "/";
-  };
+  // Nicht history.back(): Die Seitenwechsel in Teilewerk landen im selben Verlauf.
+  // Stattdessen direkt dorthin, wo man in Budgetwerk war.
+  const back = () => { window.location.hash = backTo; };
   return (
     <div className="twframe">
       <div className="twbar">

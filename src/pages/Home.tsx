@@ -160,7 +160,7 @@ export function QuickLinks() {
     { to: "/konten", label: "Konten", icon: "🏦" },
     { to: "/bargeld", label: "Bargeld", icon: <img src="./banks/bargeld.png" alt="" /> },
     { to: "/fix", label: "Fixkosten", icon: "🔁" },
-    { to: "/teilewerk", label: "Teilewerk", icon: <img src="./teilewerk/icon-192.png" alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> },
+    { to: "/teilewerk", label: "Teilewerk", icon: <img src="./teilewerk-logo.png" alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> },
   ];
   return (
     <div className="quicklinks">
