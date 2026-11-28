@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { PlanForm, SpendForm, useSaveNow } from "../components/Forms";
-import { monthSummary, periodOf } from "../lib/budget";
+import { cardDue, groupSums, monthSummary, outlook, periodOf, type Outlook } from "../lib/budget";
 import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
-import { copyPlan, deletePlanItem } from "../lib/store";
+import { copyPlan, deletePlanItem, saveGroupName, settleCard } from "../lib/store";
 import type { PlanItem } from "../lib/types";
-import { Bar, BankLogo, Empty, Link, Money, Sheet, useAction, useData } from "../ui";
+import { Bar, BankLogo, Empty, Link, Money, Sheet, useAction, useData, useSheetClose } from "../ui";
 import { COLORS } from "./Home";
 
-type SheetState = { kind: "form"; type: PlanItem["type"]; item?: PlanItem } | { kind: "spend"; item: PlanItem } | null;
+type SheetState = { kind: "form"; type: PlanItem["type"]; item?: PlanItem } | { kind: "spend"; item: PlanItem } | { kind: "group"; emoji: string; name: string } | null;
 
 export function PlanPage() {
   const data = useData(loadAll);
@@ -18,7 +18,7 @@ export function PlanPage() {
   const { busy, run } = useAction();
   const saveNow = useSaveNow();
   if (!data) return null;
-  const { accounts, recurring, plan, bookings, payday } = data;
+  const { accounts, recurring, plan, bookings, payday, groups } = data;
   const month = picked ?? data.month;
   const period = periodOf(month, payday);
   const s = monthSummary(recurring, plan, bookings, month);
@@ -26,6 +26,12 @@ export function PlanPage() {
   const saves = items.filter((p) => p.type === "sparen");
   const spends = items.filter((p) => p.type === "ausgabe");
   const acc = (id: number | null) => accounts.find((a) => a.id === id);
+  const view = outlook({ accounts, recurring, plan, bookings, month, payday, startDate: data.settings.start_date ?? null, done: data.done });
+  const gsums = groupSums(plan, bookings, month, groups).filter((g) => g.name || g.items > 1);
+  const cards = accounts.filter((a) => a.kind === "kredit");
+  /** Was zu einem Posten per Kreditkarte bezahlt wurde */
+  const viaCard = (id: number) => bookings.filter((b) => b.plan_id === id && b.kind === "plan" && acc(b.account_id)?.kind === "kredit").reduce((a, b) => a - b.amount_cents, 0);
+  const usedEmojis = [...new Set(plan.filter((p) => p.type === "ausgabe").map((p) => p.emoji))];
   const shift = (n: number) => { setDir(n > 0 ? "r" : "l"); setMonth(addMonths(month, n)); };
 
   if (!accounts.length) {
@@ -98,11 +104,17 @@ export function PlanPage() {
       {spends.map((p, i) => {
         const spent = s.spentByPlan[p.id] ?? 0;
         const left = p.amount_cents - spent;
+        const from = acc(p.account_id);
+        const card = viaCard(p.id);
         return (
           <div key={p.id} className="card planitem" style={{ animationDelay: `${i * 60}ms` }}>
             <button type="button" className="rowbtn" onClick={() => setSheet({ kind: "form", type: "ausgabe", item: p })}>
-              <span className="emoji">{p.emoji}</span>
-              <span className="grow"><strong>{p.name}</strong><br /><span className={`small ${left < 0 ? "neg" : "muted"}`}>{left >= 0 ? `noch ${euro(left)}` : `${euro(-left)} drüber`}</span></span>
+              <span className="emoji">{p.emoji}{from && <span className="emoji-bank"><BankLogo id={from.bank} size={18} /></span>}</span>
+              <span className="grow"><strong>{p.name}</strong><br />
+                <span className={`small ${left < 0 ? "neg" : "muted"}`}>{left >= 0 ? `noch ${euro(left)}` : `${euro(-left)} drüber`}{from ? ` · ${from.name}` : ""}</span>
+                {!from && <><br /><span className="small neg">Konto fehlt – antippen und wählen</span></>}
+                {card > 0 && <><br /><span className="small cardnote">💳 {euro(card)} per Kreditkarte</span></>}
+              </span>
               <b>{euro(spent)} <span className="muted small">/ {euro(p.amount_cents)}</span></b>
             </button>
             <Bar value={spent} max={p.amount_cents} over={left < 0} />
@@ -113,11 +125,67 @@ export function PlanPage() {
         );
       })}
 
+      {cards.length > 0 && (
+        <>
+          <h2>Kreditkarten</h2>
+          {cards.map((c) => {
+            const due = cardDue(c);
+            const from = acc(c.settle_account_id ?? null);
+            return (
+              <div key={c.id} className="card planitem">
+                <div className="rowbtn">
+                  <BankLogo id={c.bank} size={40} />
+                  <span className="grow"><strong>{c.name}</strong><br />
+                    <span className="muted small">{from ? `Ausgleich von ${from.name}${c.settle_day ? ` am ${c.settle_day}.` : ""} im Folgemonat` : "Ausgleichskonto fehlt"}</span></span>
+                  <b className={due ? "neg" : ""}>{euro(due)}</b>
+                </div>
+                <div className="row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
+                  {!from && <Link to={`/konten/${c.id}`} className="btn small secondary">Einstellen</Link>}
+                  {from && due > 0 && <button className="small" disabled={busy} onClick={() => {
+                    if (!window.confirm(`${euro(due)} von ${from.name} auf ${c.name} umbuchen?`)) return;
+                    void run(async () => { await settleCard(c.id); return "Karte ausgeglichen."; });
+                  }}>Jetzt ausgleichen</button>}
+                </div>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {gsums.length > 0 && (
+        <>
+          <h2 className="withsub">Gruppen<small>Posten mit gleichem Emoji zusammengerechnet · antippen zum Umbenennen</small></h2>
+          <div className="card list">
+            {gsums.map((g) => (
+              <button key={g.emoji} type="button" className="listrow grouprow" onClick={() => setSheet({ kind: "group", emoji: g.emoji, name: g.name })}>
+                <span className="emoji">{g.emoji}</span>
+                <span className="grow">
+                  <strong>{g.name || <span className="muted">Ohne Namen</span>}</strong>
+                  <span className="muted small"> · {g.items} {g.items === 1 ? "Posten" : "Posten"}</span>
+                  {g.plannedMonth > 0 && <Bar value={g.spentMonth} max={g.plannedMonth} over={g.spentMonth > g.plannedMonth} />}
+                </span>
+                <span className="amt">
+                  <b>{euro(g.spentMonth)}<span className="muted small"> / {euro(g.plannedMonth)}</span></b>
+                  <small className="muted">{month.slice(0, 4)}: {euro(g.spentYear)}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h2 className="withsub">Pro Konto<small>Kontostand minus alles, was diesen Monat noch geplant oder fällig ist</small></h2>
+      {view.rows.map((r) => <OutlookCard key={r.account?.id ?? "none"} o={r} />)}
+      {view.rows.length > 1 && <OutlookCard o={view.total} totalLabel="Alle Geldmittel" />}
+
+      <Sheet open={sheet?.kind === "group"} onClose={() => setSheet(null)} title={sheet?.kind === "group" ? `Gruppe ${sheet.emoji}` : ""}>
+        {sheet?.kind === "group" && <GroupForm emoji={sheet.emoji} name={sheet.name} />}
+      </Sheet>
       <Sheet open={sheet?.kind === "form"} onClose={() => setSheet(null)}
         title={sheet?.kind === "form" ? (sheet.item ? "Posten bearbeiten" : sheet.type === "sparen" ? "Neue Sparrate" : "Neue Ausgabe planen") : ""}>
         {sheet?.kind === "form" && (
           <>
-            <PlanForm accounts={accounts} month={month} type={sheet.type} item={sheet.item} free={Math.max(0, sheet.item ? s.rest + sheet.item.amount_cents : s.rest)} />
+            <PlanForm accounts={accounts} month={month} type={sheet.type} item={sheet.item} free={Math.max(0, sheet.item ? s.rest + sheet.item.amount_cents : s.rest)} groups={groups} usedEmojis={usedEmojis} />
             {sheet.item && (
               <button className="danger wide" style={{ marginTop: 8 }} disabled={busy}
                 onClick={() => run(async () => { await deletePlanItem(sheet.item!.id); setSheet(null); return "Posten gelöscht."; })}>Posten löschen</button>
@@ -129,5 +197,39 @@ export function PlanPage() {
         {sheet?.kind === "spend" && <SpendForm accounts={accounts} item={sheet.item} left={sheet.item.amount_cents - (s.spentByPlan[sheet.item.id] ?? 0)} />}
       </Sheet>
     </div>
+  );
+}
+
+function OutlookCard({ o, totalLabel }: { o: Outlook; totalLabel?: string }) {
+  const line = (label: string, v: number, sign: "+" | "−") => v > 0 && <div className="flowrow sub"><span>{sign} {label}</span><span>{sign}{euro(v)}</span></div>;
+  return (
+    <div className={`card outlook${totalLabel ? " total" : ""}`}>
+      <div className="spread">
+        <span className="row nowrap">{o.account && <BankLogo id={o.account.bank} size={32} />}<strong>{totalLabel ?? o.account?.name ?? "Ohne Konto"}</strong></span>
+        <span className="muted small">{euro(o.balance)}</span>
+      </div>
+      {line("Einnahmen erwartet", o.incomeDue, "+")}
+      {line("Fixkosten noch fällig", o.fixDue, "−")}
+      {line("Geplante Ausgaben offen", o.spendOpen, "−")}
+      {line("Sparen offen", o.saveOpen, "−")}
+      {line("Kreditkarte ausgleichen", o.cardDue, "−")}
+      <div className="flowrow total"><span>Übrig</span><b className={o.free < 0 ? "neg" : ""}>{euro(o.free)}</b></div>
+    </div>
+  );
+}
+
+function GroupForm({ emoji, name }: { emoji: string; name: string }) {
+  const close = useSheetClose();
+  const { busy, run } = useAction();
+  const [v, setV] = useState(name);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await saveGroupName(emoji, v); close(); return "Gruppe gespeichert."; }); }}>
+      <div className="field">
+        <label htmlFor="gr-name">Name der Gruppe {emoji}</label>
+        <input id="gr-name" type="text" value={v} onChange={(e) => setV(e.target.value)} placeholder="z. B. Geschenke" autoFocus />
+      </div>
+      <p className="hint calc">Alle geplanten Ausgaben mit {emoji} zählen zu dieser Gruppe.</p>
+      <button className="wide" disabled={busy}>Speichern</button>
+    </form>
   );
 }

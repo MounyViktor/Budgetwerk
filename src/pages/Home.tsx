@@ -1,18 +1,23 @@
 import { useState } from "react";
 import { BankCard } from "../components/BankCard";
 import { AccountForm } from "../components/Forms";
-import { monthSummary, netWorth, periodOf, ratio, totalsByKind } from "../lib/budget";
+import { monthSummary, netWorth, outlook, periodOf, ratio, totalsByKind } from "../lib/budget";
 import { dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { loadDemo } from "../lib/store";
 import { Bar, Donut, Link, Money, Sheet, useAction, useData } from "../ui";
 import { TodayCard } from "./Tasks";
 
-export const COLORS = { fix: "#FF6B8B", spend: "#8C6CFF", save: "#3EF0B1", free: "#FFC857" };
+export const COLORS = { fix: "#FF6B8B", spend: "#8C6CFF", save: "#3EF0B1", free: "#FFC857", card: "#4AA8FF" };
+
+const MODE_KEY = "budgetwerk:donut";
+const readMode = (): "gehalt" | "gesamt" => { try { return localStorage.getItem(MODE_KEY) === "gehalt" ? "gehalt" : "gesamt"; } catch { return "gesamt"; } };
 
 export function Home() {
   const data = useData(loadAll);
   const [newAcc, setNewAcc] = useState(false);
+  const [mode, setModeState] = useState(readMode);
+  const setMode = (m: "gehalt" | "gesamt") => { setModeState(m); try { localStorage.setItem(MODE_KEY, m); } catch { /* egal */ } };
   const { busy, run } = useAction();
   if (!data) return null;
   const { accounts, recurring, plan, bookings, month, payday } = data;
@@ -41,6 +46,14 @@ export function Home() {
     );
   }
 
+  const o = outlook({ accounts, recurring, plan, bookings, month, payday, startDate: data.settings.start_date ?? null, done: data.done }).total;
+  const totalParts = [
+    { label: "Fixkosten noch fällig", value: o.fixDue, color: COLORS.fix },
+    { label: "Geplante Ausgaben offen", value: o.spendOpen, color: COLORS.spend },
+    { label: "Sparen offen", value: o.saveOpen, color: COLORS.save },
+    { label: "Kreditkarten offen", value: o.cardDue, color: COLORS.card },
+    { label: "Übrig", value: Math.max(0, o.free), color: COLORS.free },
+  ];
   const parts = [
     { label: "Fixkosten", value: s.fixed, color: COLORS.fix },
     { label: "Ausgaben geplant", value: s.plannedSpend, color: COLORS.spend },
@@ -68,17 +81,39 @@ export function Home() {
       <TodayCard />
 
       <h2 className="withsub">{monthLabel(month)}<small>{dateLabel(period.start)} – {dateLabel(period.end)}</small></h2>
-      <Link to="/planen" className="card plain monthcard">
-        <Donut parts={parts}>
-          <small>Noch frei</small>
-          <strong className={s.rest < 0 ? "neg" : ""}><Money cents={s.rest} /></strong>
-        </Donut>
-        <ul className="legend">
-          <li><i style={{ background: "transparent", border: "2px solid currentColor" }} />Einnahmen <b>{euro(s.income)}</b></li>
-          {parts.map((p) => <li key={p.label}><i style={{ background: p.color }} />{p.label} <b>{euro(p.value)}</b></li>)}
-        </ul>
-      </Link>
-      {s.rest < 0 && <div className="notice warn">Du hast {euro(-s.rest)} mehr verplant, als frei ist.</div>}
+      <div className="card monthcard">
+        <div className="seg modeseg">
+          <button className={mode === "gesamt" ? "on" : ""} onClick={() => setMode("gesamt")}>Alle Geldmittel</button>
+          <button className={mode === "gehalt" ? "on" : ""} onClick={() => setMode("gehalt")}>Vom Gehalt</button>
+        </div>
+        {mode === "gesamt" ? (
+          <div className="monthbody" key="gesamt">
+            <Donut parts={totalParts}>
+              <small>Übrig gesamt</small>
+              <strong className={o.free < 0 ? "neg" : ""}><Money cents={o.free} /></strong>
+            </Donut>
+            <ul className="legend">
+              <li><i style={{ background: "transparent", border: "2px solid currentColor" }} />Giro + Bargeld <b>{euro(o.balance)}</b></li>
+              {o.incomeDue > 0 && <li><i style={{ background: "transparent", border: "2px dashed currentColor" }} />Einnahmen erwartet <b>+{euro(o.incomeDue)}</b></li>}
+              {totalParts.filter((p) => p.value > 0 || p.label === "Übrig").map((p) => <li key={p.label}><i style={{ background: p.color }} />{p.label} <b>{p.label === "Übrig" ? euro(o.free) : `−${euro(p.value)}`}</b></li>)}
+            </ul>
+          </div>
+        ) : (
+          <div className="monthbody" key="gehalt">
+            <Donut parts={parts}>
+              <small>Noch frei</small>
+              <strong className={s.rest < 0 ? "neg" : ""}><Money cents={s.rest} /></strong>
+            </Donut>
+            <ul className="legend">
+              <li><i style={{ background: "transparent", border: "2px solid currentColor" }} />Einnahmen <b>{euro(s.income)}</b></li>
+              {parts.map((p) => <li key={p.label}><i style={{ background: p.color }} />{p.label} <b>{euro(p.value)}</b></li>)}
+            </ul>
+          </div>
+        )}
+        <Link to="/planen" className="btn secondary small wide" style={{ marginTop: 12 }}>Zum Plan und pro Konto ›</Link>
+      </div>
+      {mode === "gesamt" && o.free < 0 && <div className="notice warn">Nach allem Geplanten fehlen {euro(-o.free)} auf deinen Konten.</div>}
+      {mode === "gehalt" && s.rest < 0 && <div className="notice warn">Du hast {euro(-s.rest)} mehr verplant, als frei ist.</div>}
 
       <div className="stats">
         <Link to="/konten" className="card plain"><div className="muted">Girokonten</div><div className="stat"><Money cents={kinds.giro} /></div></Link>
@@ -109,7 +144,7 @@ export function Home() {
           </div>
         </>
       )}
-      <Sheet open={newAcc} onClose={() => setNewAcc(false)} title="Neues Konto"><AccountForm /></Sheet>
+      <Sheet open={newAcc} onClose={() => setNewAcc(false)} title="Neues Konto"><AccountForm accounts={accounts} /></Sheet>
     </div>
   );
 }

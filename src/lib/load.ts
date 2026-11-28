@@ -15,6 +15,8 @@ export interface AllData {
   month: string;
   /** Erledigte Einträge (Schlüssel "rec:Monat:id") */
   done: Set<string>;
+  /** Namen der Emoji-Gruppen */
+  groups: Record<string, string>;
 }
 
 export async function loadAll(): Promise<AllData> {
@@ -34,6 +36,7 @@ export async function loadAll(): Promise<AllData> {
       payday,
       month: budgetMonthOf(today(), payday),
       done,
+      groups: (await t.get<Record<string, string>>("meta", "groups")) ?? {},
     };
   });
 }

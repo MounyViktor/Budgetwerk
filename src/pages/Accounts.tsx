@@ -5,7 +5,7 @@ import { bank } from "../lib/banks";
 import { netWorth } from "../lib/budget";
 import { dateLabel, euro } from "../lib/format";
 import { loadAll } from "../lib/load";
-import { deleteAccount, deleteBooking } from "../lib/store";
+import { deleteAccount, deleteBooking, settleCard } from "../lib/store";
 import type { Account, AccountKind } from "../lib/types";
 import { BankLogo, Empty, go, Link, Money, Sheet, useAction, useData } from "../ui";
 
@@ -48,7 +48,7 @@ export function AccountsList() {
           </section>
         );
       })}
-      <Sheet open={sheet === "new"} onClose={() => setSheet(null)} title="Neues Konto"><AccountForm /></Sheet>
+      <Sheet open={sheet === "new"} onClose={() => setSheet(null)} title="Neues Konto"><AccountForm accounts={accounts} /></Sheet>
       <Sheet open={sheet === "transfer"} onClose={() => setSheet(null)} title="Umbuchen"><TransferForm accounts={accounts} /></Sheet>
     </div>
   );
@@ -73,6 +73,20 @@ export function AccountDetail({ id }: { id: number }) {
         <button disabled={data.accounts.length < 2} onClick={() => setSheet("transfer")}><span>⇄</span>Umbuchen</button>
         <button onClick={() => setSheet("edit")}><span>✎</span>Bearbeiten</button>
       </div>
+      {a.kind === "kredit" && (() => {
+        const from = data.accounts.find((x) => x.id === a.settle_account_id);
+        const due = Math.max(0, -a.balance_cents);
+        return (
+          <div className="card cardsettle">
+            <div className="spread"><span className="muted">Offen auf der Karte</span><b className={due ? "neg" : ""}>{euro(due)}</b></div>
+            <p className="hint">{from ? `Wird im Folgemonat${a.settle_day ? ` am ${a.settle_day}.` : ""} von ${from.name} ausgeglichen. Bis dahin ist der Betrag dort reserviert.` : "Noch kein Ausgleichskonto – unter „Bearbeiten“ festlegen."}</p>
+            {from && due > 0 && <button className="small" disabled={busy} onClick={() => {
+              if (!window.confirm(`${euro(due)} von ${from.name} auf ${a.name} umbuchen?`)) return;
+              void run(async () => { await settleCard(a.id); return "Karte ausgeglichen."; });
+            }}>Jetzt ausgleichen</button>}
+          </div>
+        );
+      })()}
       <h2>Buchungen</h2>
       {!list.length && <Empty icon="🧾" title="Noch keine Buchungen" />}
       {months.map(([m, items]) => (
@@ -98,7 +112,7 @@ export function AccountDetail({ id }: { id: number }) {
       <Sheet open={sheet === "in"} onClose={() => setSheet(null)} title={`Einzahlen · ${a.name}`}><BookingForm account={a} direction="in" /></Sheet>
       <Sheet open={sheet === "out"} onClose={() => setSheet(null)} title={`Auszahlen · ${a.name}`}><BookingForm account={a} direction="out" /></Sheet>
       <Sheet open={sheet === "transfer"} onClose={() => setSheet(null)} title="Umbuchen"><TransferForm accounts={data.accounts} from={a.id} /></Sheet>
-      <Sheet open={sheet === "edit"} onClose={() => setSheet(null)} title="Konto bearbeiten"><AccountForm account={a} /></Sheet>
+      <Sheet open={sheet === "edit"} onClose={() => setSheet(null)} title="Konto bearbeiten"><AccountForm account={a} accounts={data.accounts} /></Sheet>
     </div>
   );
 }

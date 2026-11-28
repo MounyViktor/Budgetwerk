@@ -13,6 +13,10 @@ export interface Account {
   goal_cents?: number | null;
   created_at: string;
   order?: number;
+  /** Nur Kreditkarten: von welchem Konto die Karte ausgeglichen wird */
+  settle_account_id?: number | null;
+  /** Nur Kreditkarten: Tag der Abbuchung im Folgemonat */
+  settle_day?: number | null;
 }
 
 /** Regelmäßige Einnahme (Gehalt) oder Fixkosten, die jeden Monat am selben Tag anfallen. */

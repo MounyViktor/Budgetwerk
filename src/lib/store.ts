@@ -2,6 +2,7 @@
 import { budgetMonthOf, dueRecurring, effectivePayday, recKey } from "./budget";
 import { STORES, tx, type Tx } from "./db";
 import { addMonths, today } from "./format";
+import { loadAll } from "./load";
 import { nextDate } from "./tasks";
 import type { Account, Backup, Booking, PlanItem, Project, Recurring, Settings, Task, TxKind } from "./types";
 
@@ -145,12 +146,36 @@ export async function bookRecurringNow(r: Recurring, month: string, date: string
   });
 }
 
+// --- Kreditkarten und Gruppen ---
+
+/** Kreditkarte begleichen: offenen Betrag vom Ausgleichskonto auf die Karte umbuchen */
+export async function settleCard(cardId: number, amount?: number) {
+  await tx(["accounts", "bookings"], "readwrite", async (t) => {
+    const card = await t.get<Account>("accounts", cardId);
+    if (!card || card.kind !== "kredit") throw new Error("Keine Kreditkarte.");
+    if (!card.settle_account_id) throw new Error("Bitte zuerst am Konto einstellen, von wo die Karte ausgeglichen wird.");
+    const due = amount ?? Math.max(0, -card.balance_cents);
+    if (due <= 0) throw new Error("Auf der Karte ist nichts offen.");
+    await book(t, card.settle_account_id, -due, `Ausgleich ${card.name}`, "umbuchung");
+    await book(t, card.id, due, "Ausgleich", "umbuchung");
+  });
+}
+
+export async function saveGroupName(emoji: string, name: string) {
+  await tx(["meta"], "readwrite", async (t) => {
+    const groups = (await t.get<Record<string, string>>("meta", "groups")) ?? {};
+    if (name.trim()) groups[emoji] = name.trim(); else delete groups[emoji];
+    await t.put("meta", groups, "groups");
+  });
+}
+
 // --- Monatsplan ---
 
 export async function savePlanItem(p: Omit<PlanItem, "id"> & { id?: number }) {
   if (!p.name.trim()) throw new Error("Bitte eine Bezeichnung eingeben.");
   if (p.amount_cents <= 0) throw new Error("Bitte einen Betrag über 0 eingeben.");
   if (p.type === "sparen" && !p.target_account_id) throw new Error("Bitte ein Sparkonto wählen.");
+  if (p.type === "ausgabe" && !p.account_id) throw new Error("Bitte das Konto wählen, von dem das Geld kommt.");
   await tx(["plan"], "readwrite", async (t) => {
     if (p.id) await t.put("plan", p);
     else { const { id: _i, ...rest } = p; await t.add("plan", rest); }
@@ -331,15 +356,16 @@ export async function loadDemo(month: string) {
   const giro = await saveAccount({ name: "Girokonto", bank: "sparkasse", kind: "giro", balance_cents: 184250, goal_cents: null });
   const rev = await saveAccount({ name: "Revolut", bank: "revolut", kind: "giro", balance_cents: 32000, goal_cents: null });
   const spar = await saveAccount({ name: "Extra-Konto", bank: "ing", kind: "spar", balance_cents: 420000, goal_cents: 1000000 });
-  await saveAccount({ name: "Visa", bank: "advanzia", kind: "kredit", balance_cents: -12990, goal_cents: null });
+  await saveAccount({ name: "Visa", bank: "advanzia", kind: "kredit", balance_cents: -12990, goal_cents: null, settle_account_id: giro, settle_day: 15 });
   await saveAccount({ name: "Geldbeutel", bank: "bargeld", kind: "bargeld", balance_cents: 8500, goal_cents: null });
   await saveRecurring({ type: "einnahme", name: "Gehalt", amount_cents: 285000, account_id: giro, day: 28, category: "Gehalt", active: true });
   for (const [name, amount, day, cat] of [
     ["Miete", 89000, 1, "Wohnen"], ["Strom", 6500, 5, "Wohnen"], ["Handy", 1999, 10, "Verträge"],
     ["Internet", 3499, 10, "Verträge"], ["Versicherungen", 7800, 1, "Versicherungen"], ["Streaming", 1799, 15, "Abos"],
   ] as const) await saveRecurring({ type: "fix", name, amount_cents: amount, account_id: giro, day, category: cat, active: true });
+  month = (await loadAll()).month; // Budgetmonat erst nach dem Gehalt bekannt
   for (const [name, emoji, amount, acc] of [
-    ["Lebensmittel", "🛒", 40000, giro], ["Tanken", "⛽", 15000, giro], ["Freizeit", "🎉", 12000, rev], ["Kleidung", "👟", 8000, rev],
+    ["Lebensmittel", "🛒", 40000, giro], ["Tanken", "⛽", 15000, giro], ["Freizeit", "🎉", 12000, rev], ["Kleidung", "👟", 8000, rev], ["Geschenke Familie", "🎁", 20000, giro], ["Geschenke Freunde", "🎁", 10000, giro],
   ] as const) await savePlanItem({ month, type: "ausgabe", name, emoji, amount_cents: amount, account_id: acc, target_account_id: null, done: false });
   await savePlanItem({ month, type: "sparen", name: "Notgroschen", emoji: "🐷", amount_cents: 40000, account_id: giro, target_account_id: spar, done: false });
 }

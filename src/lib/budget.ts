@@ -123,3 +123,101 @@ export function totalsByKind(accounts: Account[]) {
 }
 
 export const ratio = (part: number, whole: number) => (whole <= 0 ? 0 : Math.max(0, Math.min(1, part / whole)));
+
+// --- Gesamte Geldmittel und Sicht pro Konto ---
+
+export const isLiquid = (a: Account) => a.kind === "giro" || a.kind === "bargeld";
+
+/** Offener Betrag einer Kreditkarte (positiv = zu begleichen) */
+export const cardDue = (a: Account) => (a.kind === "kredit" ? Math.max(0, -a.balance_cents) : 0);
+
+/** Konto, das eine Ausgabe am Ende trägt: bei Kreditkarten das Ausgleichskonto */
+export function payingAccount(accounts: Account[], id: number | null): number | null {
+  const a = accounts.find((x) => x.id === id);
+  if (!a) return null;
+  return a.kind === "kredit" ? a.settle_account_id ?? null : a.id;
+}
+
+export interface Outlook {
+  account: Account | null;
+  balance: number;
+  incomeDue: number;
+  fixDue: number;
+  spendOpen: number;
+  saveOpen: number;
+  cardDue: number;
+  /** Was nach allem Geplanten übrig bleibt */
+  free: number;
+}
+
+export function outlook(args: {
+  accounts: Account[]; recurring: Recurring[]; plan: PlanItem[]; bookings: Booking[];
+  month: string; payday: number | null; startDate: string | null; done: Set<string>;
+}): { rows: Outlook[]; total: Outlook } {
+  const { accounts, recurring, plan, bookings, month, payday, startDate, done } = args;
+  const s = monthSummary(recurring, plan, bookings, month);
+  const rows = new Map<number | null, Outlook>();
+  const row = (id: number | null): Outlook => {
+    if (!rows.has(id)) {
+      const a = accounts.find((x) => x.id === id) ?? null;
+      rows.set(id, { account: a, balance: a ? a.balance_cents : 0, incomeDue: 0, fixDue: 0, spendOpen: 0, saveOpen: 0, cardDue: 0, free: 0 });
+    }
+    return rows.get(id)!;
+  };
+  accounts.filter(isLiquid).forEach((a) => row(a.id));
+  for (const r of recurring) {
+    if (!r.active) continue;
+    const st = recurringStatus(r, month, payday, startDate, done);
+    if (st.kind !== "faellig") continue;
+    const target = row(payingAccount(accounts, r.account_id));
+    if (r.type === "einnahme") target.incomeDue += r.amount_cents; else target.fixDue += r.amount_cents;
+  }
+  for (const p of plan) {
+    if (p.month !== month) continue;
+    if (p.type === "ausgabe") {
+      const open = Math.max(0, p.amount_cents - (s.spentByPlan[p.id] ?? 0));
+      if (open) row(payingAccount(accounts, p.account_id)).spendOpen += open;
+    } else if (!p.done && p.account_id) {
+      const src = accounts.find((a) => a.id === p.account_id);
+      if (src && isLiquid(src)) row(src.id).saveOpen += p.amount_cents;
+    }
+  }
+  for (const c of accounts) {
+    const due = cardDue(c);
+    if (due) row(c.settle_account_id ?? null).cardDue += due;
+  }
+  const list = [...rows.values()].filter((r) => r.account || r.spendOpen || r.cardDue || r.fixDue || r.incomeDue);
+  for (const r of list) r.free = r.balance + r.incomeDue - r.fixDue - r.spendOpen - r.saveOpen - r.cardDue;
+  const total: Outlook = { account: null, balance: 0, incomeDue: 0, fixDue: 0, spendOpen: 0, saveOpen: 0, cardDue: 0, free: 0 };
+  for (const r of list) for (const k of ["balance", "incomeDue", "fixDue", "spendOpen", "saveOpen", "cardDue", "free"] as const) total[k] += r[k];
+  return { rows: list, total };
+}
+
+// --- Emoji-Gruppen ---
+
+export interface GroupSum { emoji: string; name: string; plannedMonth: number; spentMonth: number; spentYear: number; items: number }
+
+/** Summen je Emoji: geplant und ausgegeben im Monat, ausgegeben im Jahr des Monats */
+export function groupSums(plan: PlanItem[], bookings: Booking[], month: string, names: Record<string, string>): GroupSum[] {
+  const byId = new Map(plan.map((p) => [p.id, p]));
+  const map = new Map<string, GroupSum>();
+  const g = (emoji: string) => {
+    if (!map.has(emoji)) map.set(emoji, { emoji, name: names[emoji] ?? "", plannedMonth: 0, spentMonth: 0, spentYear: 0, items: 0 });
+    return map.get(emoji)!;
+  };
+  for (const p of plan) {
+    if (p.type !== "ausgabe" || p.month !== month) continue;
+    const x = g(p.emoji);
+    x.plannedMonth += p.amount_cents;
+    x.items++;
+  }
+  const year = month.slice(0, 4);
+  for (const b of bookings) {
+    if (b.kind !== "plan" || b.plan_id == null) continue;
+    const p = byId.get(b.plan_id);
+    if (!p || p.type !== "ausgabe") continue;
+    if (p.month.slice(0, 4) === year) g(p.emoji).spentYear -= b.amount_cents;
+    if (p.month === month) g(p.emoji).spentMonth -= b.amount_cents;
+  }
+  return [...map.values()].sort((a, b) => b.plannedMonth - a.plannedMonth || b.spentYear - a.spentYear);
+}

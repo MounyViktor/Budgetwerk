@@ -78,3 +78,30 @@ describe("Buchungen", () => {
     expect(d.plan.find((p) => p.type === "sparen")!.done).toBe(true);
   });
 });
+
+import { groupSums, outlook } from "../src/lib/budget";
+import type { Account, PlanItem } from "../src/lib/types";
+
+describe("Kreditkarte und Gruppen", () => {
+  const acc = (id: number, kind: Account["kind"], bal: number, extra: Partial<Account> = {}): Account =>
+    ({ id, name: String(id), bank: "sparkasse", kind, balance_cents: bal, created_at: "", ...extra });
+  const item = (id: number, emoji: string, amount: number, account_id: number): PlanItem =>
+    ({ id, month: "2026-12", type: "ausgabe", name: "x", emoji, amount_cents: amount, account_id, target_account_id: null, done: false });
+  it("reserviert Kreditkarten-Ausgaben beim Ausgleichskonto", () => {
+    const accounts = [acc(1, "giro", 100000), acc(2, "kredit", -18000, { settle_account_id: 1 })];
+    const plan = [item(1, "🎁", 30000, 1)];
+    const bookings = [{ id: 1, account_id: 2, date: "2026-12-01", amount_cents: -18000, note: "", kind: "plan" as const, plan_id: 1 }];
+    const o = outlook({ accounts, recurring: [], plan, bookings, month: "2026-12", payday: null, startDate: null, done: new Set() });
+    const giro = o.rows.find((r) => r.account?.id === 1)!;
+    expect(giro.spendOpen).toBe(12000);
+    expect(giro.cardDue).toBe(18000);
+    expect(giro.free).toBe(70000);
+    expect(o.total.free).toBe(70000);
+  });
+  it("rechnet Emoji-Gruppen zusammen", () => {
+    const plan = [item(1, "🎁", 20000, 1), item(2, "🎁", 10000, 1), item(3, "🛒", 5000, 1)];
+    const bookings = [{ id: 1, account_id: 1, date: "2026-12-01", amount_cents: -7000, note: "", kind: "plan" as const, plan_id: 2 }];
+    const g = groupSums(plan, bookings, "2026-12", { "🎁": "Geschenke" });
+    expect(g[0]).toMatchObject({ emoji: "🎁", name: "Geschenke", plannedMonth: 30000, spentMonth: 7000, spentYear: 7000, items: 2 });
+  });
+});

@@ -10,7 +10,7 @@ const cents = (s: string) => parseEuro(s) ?? 0;
 
 // --- Konto anlegen / bearbeiten ---
 
-export function AccountForm({ account, presetBank }: { account?: Account; presetBank?: BankId }) {
+export function AccountForm({ account, presetBank, accounts = [] }: { account?: Account; presetBank?: BankId; accounts?: Account[] }) {
   const close = useSheetClose();
   const { busy, run } = useAction();
   const [bankId, setBankId] = useState<BankId>(account?.bank ?? presetBank ?? "sparkasse");
@@ -19,6 +19,8 @@ export function AccountForm({ account, presetBank }: { account?: Account; preset
   const [kind, setKind] = useState<AccountKind>(account?.kind ?? bank(presetBank ?? "sparkasse").defaultKind);
   const [balance, setBalance] = useState(account ? (account.balance_cents / 100).toFixed(2).replace(".", ",") : "");
   const [goal, setGoal] = useState(toInput(account?.goal_cents));
+  const [settleFrom, setSettleFrom] = useState<number | null>(account?.settle_account_id ?? accounts.find((a) => a.kind === "giro")?.id ?? null);
+  const [settleDay, setSettleDay] = useState(String(account?.settle_day ?? 15));
 
   const pickBank = (id: BankId) => {
     vibrate();
@@ -32,7 +34,8 @@ export function AccountForm({ account, presetBank }: { account?: Account; preset
     const bal = parseEuro(balance || "0");
     if (bal === null) return;
     void run(async () => {
-      await saveAccount({ id: account?.id, name: name.trim(), bank: bankId, kind, balance_cents: bal, goal_cents: kind === "spar" ? parseEuro(goal) : null, order: account?.order });
+      await saveAccount({ id: account?.id, name: name.trim(), bank: bankId, kind, balance_cents: bal, goal_cents: kind === "spar" ? parseEuro(goal) : null, order: account?.order,
+        settle_account_id: kind === "kredit" ? settleFrom : null, settle_day: kind === "kredit" ? Math.max(1, Math.min(31, Number(settleDay) || 1)) : null });
       close();
       return account ? "Konto gespeichert." : `${name.trim()} angelegt.`;
     });
@@ -64,7 +67,19 @@ export function AccountForm({ account, presetBank }: { account?: Account; preset
         </div>
       </div>
       <MoneyInput label={account ? "Aktueller Kontostand" : "Guthaben"} value={balance} onChange={setBalance} allowNegative />
-      {kind === "kredit" && <p className="hint">Offene Beträge auf der Kreditkarte als Minus eintragen, z. B. -129,90.</p>}
+      {kind === "kredit" && (
+        <>
+          <p className="hint calc">Offene Beträge auf der Kreditkarte als Minus eintragen, z. B. -129,90.</p>
+          <AccountSelect label="Wird im Folgemonat ausgeglichen von" accounts={accounts} value={settleFrom} onChange={setSettleFrom}
+            filter={(a) => a.kind === "giro" && a.id !== account?.id} allowNone="Nicht festgelegt" />
+          {settleFrom && (
+            <div className="field">
+              <label htmlFor="acc-sday">Abbuchung am</label>
+              <input id="acc-sday" type="text" inputMode="numeric" value={settleDay} onChange={(e) => setSettleDay(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+            </div>
+          )}
+        </>
+      )}
       {kind === "spar" && <MoneyInput label="Sparziel (optional)" value={goal} onChange={setGoal} />}
       <button className="wide" disabled={busy}>{account ? "Speichern" : "Konto anlegen"}</button>
     </form>
@@ -208,16 +223,20 @@ export function RecurringForm({ accounts, type, item }: { accounts: Account[]; t
 
 // --- Planposten ---
 
-const EMOJIS = ["🛒", "⛽", "🍔", "🎉", "👟", "🎁", "✈️", "🏋️", "🐶", "💄", "🎮", "📚", "🚗", "🏠", "💊", "☕"];
+const EMOJIS = ["🛒", "⛽", "🍔", "🎉", "👟", "🎁", "✈️", "🏋️", "🐶", "💄", "🎮", "📚", "🚗", "🏠", "💊", "☕", "🍺", "🛵", "💇", "🧾", "📱", "🎬", "🧸", "🎄"];
 const SAVE_EMOJIS = ["🐷", "🏖️", "🚗", "🏠", "🎓", "💍", "🛡️", "📈"];
 
-export function PlanForm({ accounts, month, type, item, free }: { accounts: Account[]; month: string; type: PlanItem["type"]; item?: PlanItem; free: number }) {
+export function PlanForm({ accounts, month, type, item, free, groups = {}, usedEmojis = [] }: {
+  accounts: Account[]; month: string; type: PlanItem["type"]; item?: PlanItem; free: number; groups?: Record<string, string>; usedEmojis?: string[];
+}) {
   const close = useSheetClose();
   const { busy, run } = useAction();
   const [name, setName] = useState(item?.name ?? (type === "sparen" ? "Notgroschen" : ""));
   const [emoji, setEmoji] = useState(item?.emoji ?? (type === "sparen" ? "🐷" : "🛒"));
   const [amount, setAmount] = useState(toInput(item?.amount_cents));
-  const [account, setAccount] = useState<number | null>(item ? item.account_id : accounts.find((a) => a.kind === "giro")?.id ?? null);
+  const [account, setAccount] = useState<number | null>(item?.account_id ?? accounts.find((a) => a.kind === "giro")?.id ?? accounts[0]?.id ?? null);
+  const [custom, setCustom] = useState("");
+  const palette = [...new Set([...(type === "sparen" ? SAVE_EMOJIS : [...usedEmojis, ...Object.keys(groups), ...EMOJIS]), emoji])];
   const [target, setTarget] = useState<number | null>(item?.target_account_id ?? accounts.find((a) => a.kind === "spar")?.id ?? null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -232,10 +251,16 @@ export function PlanForm({ accounts, month, type, item, free }: { accounts: Acco
       <div className="field">
         <label>Symbol</label>
         <div className="emojis">
-          {(type === "sparen" ? SAVE_EMOJIS : EMOJIS).map((em) => (
-            <button type="button" key={em} className={emoji === em ? "on" : ""} onClick={() => setEmoji(em)}>{em}</button>
+          {palette.map((em) => (
+            <button type="button" key={em} className={emoji === em ? "on" : ""} onClick={() => setEmoji(em)} title={groups[em] ?? ""}>{em}</button>
           ))}
         </div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <input type="text" className="emojiin" value={custom} placeholder="Eigenes 🙂" aria-label="Eigenes Emoji"
+            onChange={(e) => { const v = [...e.target.value.trim()].slice(0, 2).join(""); setCustom(v); if (v) setEmoji(v); }} />
+          {groups[emoji] && <span className="hint">Gruppe: <b>{emoji} {groups[emoji]}</b></span>}
+        </div>
+        {type === "ausgabe" && <p className="hint">Posten mit demselben Emoji werden unter „Planen → Gruppen“ zusammengerechnet.</p>}
       </div>
       <div className="field">
         <label htmlFor="pl-name">Wofür?</label>
@@ -251,7 +276,16 @@ export function PlanForm({ accounts, month, type, item, free }: { accounts: Acco
           ))}
         </div>
       )}
-      <AccountSelect label={type === "sparen" ? "Von Konto" : "Bezahlt meist von"} accounts={accounts} value={account} onChange={setAccount} allowNone="Offen" />
+      {type === "sparen"
+        ? <AccountSelect label="Von Konto" accounts={accounts} value={account} onChange={setAccount} allowNone="Offen" />
+        : <AccountSelect label="Geld kommt von" accounts={accounts} value={account} onChange={setAccount} filter={(a) => a.kind !== "spar"} />}
+      {type === "ausgabe" && (() => {
+        const a = accounts.find((x) => x.id === account);
+        const from = a?.kind === "kredit" ? accounts.find((x) => x.id === a.settle_account_id) : null;
+        return a?.kind === "kredit"
+          ? <p className="hint calc">💳 Bezahlt per {a.name}{from ? `, im Folgemonat ausgeglichen von ${from.name}` : " – Ausgleichskonto am Konto einstellen"}.</p>
+          : <p className="hint calc">Zahlst du doch per Kreditkarte, wähl beim Erfassen der Ausgabe einfach die Karte.</p>;
+      })()}
       {type === "sparen" && (
         <AccountSelect label="Auf Sparkonto" accounts={accounts} value={target} onChange={setTarget} filter={(a) => a.id !== account && a.kind !== "kredit"} />
       )}
