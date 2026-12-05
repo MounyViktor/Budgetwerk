@@ -6,7 +6,7 @@ import { loadTasks } from "./store";
 import { addDays } from "./tasks";
 import type { Task } from "./types";
 
-export const PUSH_URL: string = (import.meta.env.VITE_PUSH_URL ?? "").replace(/\/$/, "");
+export const PUSH_URL: string = String(import.meta.env?.VITE_PUSH_URL ?? "").replace(/\/$/, "");
 const ID_KEY = "budgetwerk:push-id";
 const ON_KEY = "budgetwerk:push-on";
 
