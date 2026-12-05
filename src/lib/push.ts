@@ -34,9 +34,11 @@ function deviceId(): string {
   return id;
 }
 
-function urlB64ToBytes(s: string): Uint8Array {
+function urlB64ToBytes(s: string): Uint8Array<ArrayBuffer> {
   const raw = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
 }
 
 async function api(path: string, body?: unknown) {
