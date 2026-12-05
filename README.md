@@ -26,6 +26,14 @@ Teilewerk wird beim Build aus dem Repo MounyViktor/Teilewerk mitgebaut und unter
 (Start → Teilewerk oder Mehr → Teilewerk, Vollbild mit eigener Navigation). Es nutzt eigene Daten im Browser,
 getrennt von Budgetwerk. Der Build läuft bei jedem Push und täglich, damit Änderungen an Teilewerk ankommen.
 
+## Erinnerungen (8 und 14 Uhr)
+
+Ein kleiner Cloudflare Worker (`worker/`) schickt Web-Push-Mitteilungen, wenn für den Tag noch Aufgaben offen sind.
+Die App meldet ihm nur die Anzahl offener Aufgaben pro Tag. Einrichtung: Im GitHub-Repo unter
+Settings → Secrets and variables → Actions die Secrets `CLOUDFLARE_API_TOKEN` (Vorlage „Edit Cloudflare Workers“) und
+`CLOUDFLARE_ACCOUNT_ID` anlegen, dann den Build neu starten. Der Build legt KV-Speicher und Worker selbst an und
+trägt die Adresse in die App ein. Auf dem iPhone: Budgetwerk vom Home-Bildschirm öffnen (iOS 16.4+) → Mehr → Erinnerungen.
+
 ## Bank-Logos
 
 Die Banken erscheinen als farbige Abzeichen in den Markenfarben. Echte Logos lassen sich einsetzen:

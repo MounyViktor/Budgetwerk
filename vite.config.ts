@@ -32,6 +32,8 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,png,svg,webmanifest,woff2}"],
         globIgnores: ["**/*vietnamese*"],
         navigateFallback: "index.html",
+        // Erinnerungen (Push) – eigene kleine Datei in public/
+        importScripts: ["push-sw.js"],
         // Teilewerk liegt unter ./teilewerk/ und hat seinen eigenen Service Worker.
         navigateFallbackDenylist: [/\/teilewerk\//],
       },

@@ -9,6 +9,7 @@ import { PlanPage } from "./pages/Plan";
 import { TasksPage } from "./pages/Tasks";
 import { TeilewerkFrame } from "./pages/Teilewerk";
 import { syncRecurring } from "./lib/store";
+import { startPushSync } from "./lib/push";
 import { ToastProvider, useRoute, useToast } from "./ui";
 
 const TABS = [
@@ -56,6 +57,8 @@ function AutoSync() {
     document.addEventListener("visibilitychange", vis);
     return () => document.removeEventListener("visibilitychange", vis);
   }, [toast]);
+  // Offene Aufgaben an den Erinnerungs-Server melden und Zahl am App-Symbol setzen
+  useEffect(() => startPushSync(), []);
   return null;
 }
 

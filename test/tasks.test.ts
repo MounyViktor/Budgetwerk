@@ -69,3 +69,16 @@ describe("Aufgaben speichern", () => {
     expect((await loadTasks()).tasks).toHaveLength(2);
   });
 });
+
+import { openPerDay } from "../src/lib/push";
+
+describe("Erinnerungen", () => {
+  it("zählt offene Aufgaben je Tag, Überfälliges zählt mit", () => {
+    const d = openPerDay([task({ id: 1, date: "2026-11-27" }), task({ id: 2, date: TODAY }), task({ id: 3, date: TODAY, done: true }),
+      task({ id: 4, date: "2026-11-30" }), task({ id: 5, date: null })], TODAY);
+    expect(d[TODAY]).toBe(2);
+    expect(d["2026-11-29"]).toBe(2);
+    expect(d["2026-11-30"]).toBe(3);
+    expect(Object.keys(d)).toHaveLength(21);
+  });
+});

@@ -4,6 +4,8 @@ import { isInstalled, isIos, saveFile } from "../lib/device";
 import { exportBackup, importBackup, loadDemo, wipeAll } from "../lib/store";
 import { BANKS } from "../lib/banks";
 import { BankLogo, useAction } from "../ui";
+import { useState } from "react";
+import { disablePush, enablePush, pushState, syncNow, testPush } from "../lib/push";
 
 export function More() {
   const { busy, run } = useAction();
@@ -17,6 +19,8 @@ export function More() {
         <a href="#/bargeld" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./banks/bargeld.png" alt="" /><span><strong>Bargeld</strong><br /><span className="muted small">Geldbeutel und Abhebungen</span></span></span><span className="chev">›</span></a>
         <a href="#/fix" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🔁</span><span><strong>Gehalt & Fixkosten</strong><br /><span className="muted small">Budgetmonat, monatlich und jährlich</span></span></span><span className="chev">›</span></a>
       </div>
+
+      <Reminders />
 
       <div className="card">
         <h3>Datensicherung</h3>
@@ -68,6 +72,39 @@ export function More() {
       </div>
 
       <p className="onbg small center">Budgetwerk · offline · ohne Bankverbindung<br />Keine Daten verlassen dieses Gerät.</p>
+    </div>
+  );
+}
+
+function Reminders() {
+  const { busy, run } = useAction();
+  const [state, setState] = useState(pushState);
+  const refresh = () => setState(pushState());
+  return (
+    <div className="card">
+      <div className="spread">
+        <h3>Erinnerungen</h3>
+        {(state === "an" || state === "aus") && (
+          <label className="switch" title={state === "an" ? "An" : "Aus"}>
+            <input type="checkbox" checked={state === "an"} disabled={busy} onChange={() => run(async () => {
+              try {
+                if (state === "an") { await disablePush(); return "Erinnerungen aus."; }
+                await enablePush(); await syncNow(true); return "Erinnerungen an.";
+              } finally { refresh(); }
+            })} aria-label="Erinnerungen ein- oder ausschalten" />
+            <span />
+          </label>
+        )}
+      </div>
+      <p className="muted">Um 8:00 und 14:00 Uhr eine Mitteilung, wenn für heute noch Aufgaben offen sind. Ist nichts offen oder alles erledigt, kommt nichts.</p>
+      {state === "an" && (
+        <button className="secondary small" disabled={busy} onClick={() => run(async () => { await testPush(); return "Test geschickt – kommt in wenigen Sekunden."; })}>Test-Mitteilung schicken</button>
+      )}
+      {state === "installieren" && <p className="hint">Auf dem iPhone gehen Mitteilungen nur, wenn Budgetwerk über das Icon auf dem Home-Bildschirm geöffnet ist (ab iOS 16.4).</p>}
+      {state === "blockiert" && <p className="hint err">Mitteilungen sind blockiert. Einschalten unter iPhone-Einstellungen → Mitteilungen → Budgetwerk.</p>}
+      {state === "nicht-eingerichtet" && <p className="hint">Der Erinnerungs-Server ist noch nicht eingerichtet.</p>}
+      {state === "nicht-unterstuetzt" && <p className="hint">Dieser Browser unterstützt keine Mitteilungen.</p>}
+      <p className="hint">Gemeldet wird nur die Anzahl offener Aufgaben pro Tag, keine Titel.</p>
     </div>
   );
 }

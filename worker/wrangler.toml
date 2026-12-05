@@ -1,0 +1,14 @@
+# Cloudflare Worker für die Erinnerungen. Wird von GitHub Actions veröffentlicht
+# (siehe .github/workflows/deploy.yml). Die KV-ID setzt der Build automatisch ein.
+name = "budgetwerk-push"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "PUSH"
+id = "KV_ID_PLACEHOLDER"
+
+[triggers]
+# Stündlich; der Worker prüft selbst, ob es in Berlin 8 oder 14 Uhr ist (Sommer-/Winterzeit).
+crons = ["0 * * * *"]
