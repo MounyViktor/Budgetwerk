@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "types": ["vite/client", "vite-plugin-pwa/client", "node"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "teilewerk/src"]
 }

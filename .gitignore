@@ -4,3 +4,7 @@ dev-dist/
 *.tsbuildinfo
 .wrangler/
 .local/
+# Wird beim Build aus dem Teilewerk-Repo geholt
+/teilewerk
+public/logo-rund.png
+public/form-logo.png

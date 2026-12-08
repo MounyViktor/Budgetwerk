@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { isInstalled, isIos, requestPersistence } from "./lib/device";
 import { AccountDetail, AccountsList } from "./pages/Accounts";
 import { CashPage } from "./pages/Cash";
@@ -7,7 +7,7 @@ import { Home } from "./pages/Home";
 import { More } from "./pages/More";
 import { PlanPage } from "./pages/Plan";
 import { TasksPage } from "./pages/Tasks";
-import { TeilewerkFrame } from "./pages/Teilewerk";
+import { TeilewerkSection } from "./pages/Teilewerk";
 import { syncRecurring } from "./lib/store";
 import { startPushSync } from "./lib/push";
 import { ToastProvider, useRoute, useToast } from "./ui";
@@ -16,7 +16,7 @@ const TABS = [
   { to: "/", label: "Start", icon: <><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></>, match: (r: string) => r === "/" },
   { to: "/planen", label: "Planen", icon: <><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></>, match: (r: string) => r.startsWith("/planen") || r.startsWith("/fix") },
   { to: "/aufgaben", label: "Aufgaben", icon: <><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 10l2 2 4-4M8 16h8M9 2v4M15 2v4"/></>, match: (r: string) => r.startsWith("/aufgaben") },
-  { to: "/mehr", label: "Mehr", icon: <><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></>, match: (r: string) => ["/mehr", "/konten", "/bargeld"].some((p) => r.startsWith(p)) },
+  { to: "/mehr", label: "Mehr", icon: <><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></>, match: (r: string) => ["/mehr", "/konten", "/bargeld", "/teilewerk"].some((p) => r.startsWith(p)) },
 ];
 
 function Page({ route }: { route: string }) {
@@ -32,6 +32,7 @@ function Page({ route }: { route: string }) {
   if (seg[0] === "bargeld") return <CashPage />;
   if (seg[0] === "aufgaben") return <TasksPage />;
   if (seg[0] === "mehr") return <More />;
+  if (seg[0] === "teilewerk") return <TeilewerkSection route={route} />;
   return <p className="onbg">Seite nicht gefunden.</p>;
 }
 
@@ -64,22 +65,19 @@ function AutoSync() {
 
 export function App() {
   const route = useRoute();
-  const teilewerk = route.startsWith("/teilewerk");
-  const lastRoute = useRef("/");
-  if (!teilewerk) lastRoute.current = route;
+
   useEffect(() => { void requestPersistence(); }, []);
   return (
     <ToastProvider>
       <AutoSync />
       <div className="bg" aria-hidden="true"><i /><i /><i /></div>
-      {teilewerk && <TeilewerkFrame backTo={lastRoute.current} />}
-      <main hidden={teilewerk}>
+      <main>
         <InstallHint />
         <div className="page" key={route.split("?")[0]}>
           <Page route={route} />
         </div>
       </main>
-      <nav className="tabs" aria-label="Hauptnavigation" hidden={teilewerk}>
+      <nav className="tabs" aria-label="Hauptnavigation">
         {TABS.map((t) => (
           <a key={t.to} href={`#${t.to}`} className={t.match(route) ? "active" : ""} aria-current={t.match(route) ? "page" : undefined}>
             <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{t.icon}</svg>

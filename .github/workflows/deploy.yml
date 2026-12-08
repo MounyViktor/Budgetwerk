@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Täglich neu bauen, damit Änderungen an Teilewerk auch ohne Push hier ankommen.
+  # Täglich neu bauen, damit Änderungen am Teilewerk-Repo auch ohne Push hier ankommen.
   schedule:
     - cron: "17 3 * * *"
 
@@ -29,6 +29,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Teilewerk ist ein Bereich von Budgetwerk: Quellcode aus dem eigenen Repo holen
+      - name: Teilewerk holen
+        run: |
+          git clone --depth 1 https://github.com/MounyViktor/Teilewerk.git teilewerk
+          cp teilewerk/public/logo-rund.png teilewerk/public/form-logo.png public/
       - run: npm install --no-audit --no-fund
       - run: npm test
       - name: Erinnerungs-Server testen
@@ -61,14 +66,6 @@ jobs:
       - run: npm run build
         env:
           VITE_PUSH_URL: ${{ steps.push.outputs.url }}
-      # Teilewerk mitbauen und unter ./teilewerk/ einbetten
-      - name: Teilewerk bauen
-        run: |
-          git clone --depth 1 https://github.com/MounyViktor/Teilewerk.git ../teilewerk
-          cd ../teilewerk
-          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
-          npm run build
-          cp -r dist "$GITHUB_WORKSPACE/dist/teilewerk"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

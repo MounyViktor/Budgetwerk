@@ -1,23 +1,34 @@
-import { useState } from "react";
+// Teilewerk als Bereich von Budgetwerk: dieselben Seiten wie die eigenständige App,
+// aber unter "#/teilewerk/…", mit Budgetwerks Navigation und Design.
+// Die Daten liegen in Teilewerks eigener Datenbank im Browser (getrennt von Budgetwerk).
+import { setRouteBase, TeilewerkContent } from "../../teilewerk/src/App";
+import "../../teilewerk/src/themes/werkstatt.css";
 
-/**
- * Teilewerk läuft als eigene App unter ./teilewerk/ (gleiche Adresse, eigene Daten) und wird hier
- * im Vollbild eingebettet. So bleiben Teilewerks Navigation und Aussehen unverändert.
- */
-export function TeilewerkFrame({ backTo }: { backTo: string }) {
-  const [loaded, setLoaded] = useState(false);
-  // Nicht history.back(): Die Seitenwechsel in Teilewerk landen im selben Verlauf.
-  // Stattdessen direkt dorthin, wo man in Budgetwerk war.
-  const back = () => { window.location.hash = backTo; };
+export const TW_BASE = "/teilewerk";
+setRouteBase(TW_BASE);
+
+const NAV = [
+  { to: "/", label: "Übersicht", match: (r: string) => r === "/" },
+  { to: "/teile", label: "Lager", match: (r: string) => r.startsWith("/teile") },
+  { to: "/verkaeufe", label: "Verkäufe", match: (r: string) => r.startsWith("/verkaeufe") },
+  { to: "/rechnungen", label: "Rechnungen", match: (r: string) => r.startsWith("/rechnungen") },
+  { to: "/mehr", label: "Mehr", match: (r: string) => ["/mehr", "/einstellungen", "/vorlagen", "/vertraege", "/ausgaben"].some((p) => r.startsWith(p)) },
+];
+
+export function TeilewerkSection({ route }: { route: string }) {
+  const inner = route.slice(TW_BASE.length) || "/";
+  const path = inner.split("?")[0];
   return (
-    <div className="twframe">
-      <div className="twbar">
-        <button type="button" className="ghost twback" onClick={back}>‹ Budgetwerk</button>
-        <strong>Teilewerk</strong>
-        <span className="twspacer" />
-      </div>
-      {!loaded && <div className="twloading">Teilewerk wird geladen …</div>}
-      <iframe src="./teilewerk/index.html" title="Teilewerk" allow="web-share; camera; clipboard-write" onLoad={() => setLoaded(true)} />
-    </div>
+    <>
+      <nav className="twnav" aria-label="Teilewerk">
+        <img src="./teilewerk-logo.png" alt="" className="twnav-logo" />
+        <div className="twnav-items">
+          {NAV.map((n) => (
+            <a key={n.to} href={`#${TW_BASE}${n.to === "/" ? "" : n.to}`} className={n.match(path) ? "on" : ""} aria-current={n.match(path) ? "page" : undefined}>{n.label}</a>
+          ))}
+        </div>
+      </nav>
+      <TeilewerkContent route={inner} />
+    </>
   );
 }
