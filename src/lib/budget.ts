@@ -99,26 +99,23 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
   const fixed = active.filter((r) => r.type === "fix").reduce((a, r) => a + monthlyShare(r), 0);
   const fixedYearlyShare = active.filter((r) => r.type === "fix" && isYearly(r)).reduce((a, r) => a + monthlyShare(r), 0);
   const items = plan.filter((p) => p.month === month);
-  const prev = addMonths(month, -1);
-  const prevItems = plan.filter((p) => p.month === prev);
   const ids = new Set(items.map((p) => p.id));
-  const prevIds = new Set(prevItems.map((p) => p.id));
   const spentByPlan: Record<number, number> = {};
-  const spentPrev: Record<number, number> = {};
   let spentTotal = 0;
   for (const b of bookings) {
     if (b.kind !== "plan" || b.plan_id == null) continue;
     if (ids.has(b.plan_id)) {
       spentByPlan[b.plan_id] = (spentByPlan[b.plan_id] ?? 0) - b.amount_cents;
       spentTotal -= b.amount_cents;
-    } else if (prevIds.has(b.plan_id)) spentPrev[b.plan_id] = (spentPrev[b.plan_id] ?? 0) - b.amount_cents;
+    }
   }
   // Ein Posten zählt mit dem Geplanten – oder mit mehr, wenn schon mehr ausgegeben wurde.
   const counted = (p: PlanItem, spent: Record<number, number>) => Math.max(p.amount_cents, spent[p.id] ?? 0);
   const spendItems = items.filter((p) => p.type === "ausgabe");
   const plannedSpend = spendItems.filter((p) => !isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentByPlan), 0);
   const cardDeferred = spendItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentByPlan), 0);
-  const cardCarry = prevItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentPrev), 0);
+  // Kreditkarte: einfach das, was auf den Karten im Minus steht (Kontostand), nicht die geplanten Posten.
+  const cardCarry = accounts.reduce((a, acc) => a + cardDue(acc), 0);
   const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
   const free = income - fixed;
   // Einnahmen − Fixkosten − Sparen − Kreditkarte aus dem Vormonat − Ausgaben direkt vom Konto

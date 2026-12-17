@@ -12,7 +12,7 @@ export function salaryParts(s: MonthSummary) {
     { key: "save", label: "Sparen", value: s.plannedSave, color: FLOW_COLORS.save },
     { key: "card", label: "Kreditkarte aus Vormonat", value: s.cardCarry, color: FLOW_COLORS.card },
     { key: "spend", label: "Ausgaben vom Konto", value: s.plannedSpend, color: FLOW_COLORS.spend },
-  ];
+  ].filter((p) => p.key !== "card" || p.value > 0); // Karte ausgeglichen: Zeile weglassen
 }
 
 export function SalaryFlow({ s, prevLabel, compact }: { s: MonthSummary; prevLabel?: string; compact?: boolean }) {

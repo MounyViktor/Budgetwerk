@@ -113,23 +113,27 @@ describe("Kreditkarte geplant", () => {
     ({ id, name: String(id), bank: "sparkasse", kind, balance_cents: bal, created_at: "", ...extra });
   const it2 = (id: number, month: string, amount: number, account_id: number): PlanItem =>
     ({ id, month, type: "ausgabe", name: "x", emoji: "🎁", amount_cents: amount, account_id, target_account_id: null, done: false });
-  it("zählt per Karte geplante Ausgaben erst im Folgemonat", () => {
-    const accounts = [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })];
-    const plan = [it2(1, "2026-12", 30000, 2), it2(2, "2026-12", 10000, 1)];
+  it("Kreditkarte zieht genau das Minus der Karte ab, bei 0 nichts", () => {
     const r = [{ id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 1, category: "", active: true }];
-    const dez = monthSummary(r, plan, [], "2026-12", accounts);
-    expect([dez.plannedSpend, dez.cardDeferred, dez.cardCarry, dez.rest]).toEqual([10000, 30000, 0, 190000]);
-    const jan = monthSummary(r, plan, [], "2027-01", accounts);
-    expect([jan.cardCarry, jan.rest]).toEqual([30000, 170000]);
+    const plan = [it2(1, "2026-12", 30000, 2), it2(2, "2026-12", 10000, 1)];
+    const paid = monthSummary(r, plan, [], "2027-01", [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })]);
+    expect([paid.cardCarry, paid.rest]).toEqual([0, 200000]);
+    const open = monthSummary(r, plan, [], "2027-01", [acc(1, "giro", 100000), acc(2, "kredit", -41257, { settle_account_id: 1 })]);
+    expect([open.cardCarry, open.rest]).toEqual([41257, 200000 - 41257]);
+    // Guthaben auf der Karte zählt nicht als Minus
+    expect(monthSummary(r, plan, [], "2027-01", [acc(2, "kredit", 5000)]).cardCarry).toBe(0);
+    // per Karte geplante Ausgaben zählen nicht beim Konto
+    const dez = monthSummary(r, plan, [], "2026-12", [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })]);
+    expect([dez.plannedSpend, dez.cardDeferred]).toEqual([10000, 30000]);
   });
   it("Gehaltsrechnung: Einnahmen − Fixkosten − Sparen − Kreditkarte Vormonat − Ausgaben vom Konto", () => {
-    const accounts = [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })];
+    const accounts = [acc(1, "giro", 100000), acc(2, "kredit", -35000, { settle_account_id: 1 })];
     const r = [
       { id: 1, type: "einnahme" as const, name: "G", amount_cents: 300000, account_id: 1, day: 1, category: "", active: true },
       { id: 2, type: "fix" as const, name: "Miete", amount_cents: 100000, account_id: 1, day: 1, category: "", active: true },
     ];
     const save: PlanItem = { id: 9, month: "2027-01", type: "sparen", name: "S", emoji: "🐷", amount_cents: 40000, account_id: 1, target_account_id: null, done: false };
-    // Dezember per Karte 30.000 geplant, aber 35.000 ausgegeben → im Januar zählen 35.000
+    // Karte steht mit 35.000 im Minus → so viel geht ab
     const plan = [it2(1, "2026-12", 30000, 2), it2(2, "2027-01", 20000, 1), it2(3, "2027-01", 15000, 2), save];
     const bookings = [
       { id: 1, account_id: 2, date: "2026-12-10", amount_cents: -35000, note: "", kind: "plan" as const, plan_id: 1 },
