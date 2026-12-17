@@ -27,7 +27,7 @@ export function Dashboard() {
   const [newAcc, setNewAcc] = useState(false);
   if (!data) return null;
   const { accounts, recurring, plan, bookings, month, payday, settings, done } = data;
-    const s = monthSummary(recurring, plan, bookings, month, accounts);
+    const s = monthSummary(recurring, plan, bookings, month, accounts, payday);
   const o = outlook({ accounts, recurring, plan, bookings, month, payday, startDate: settings.start_date ?? null, done }).total;
   const prevLabel = monthLabel(addMonths(month, -1)).split(" ")[0];
   const t0 = today();
@@ -45,7 +45,7 @@ export function Dashboard() {
   const lager = werk ? werk.parts.filter((p) => p.status === "lager") : [];
   const umsatz = werk ? werk.invoices.filter((i) => berlinYear(i.issued_at) === t0.slice(0, 4)).reduce((a, i) => a + i.total_cents, 0) : 0;
 
-  const spendAll = s.fixed + s.plannedSave + s.cardCarry + s.plannedSpend;
+  const spendAll = s.fixed + s.plannedSave + s.cardCarry + s.plannedSpend + s.unplanned;
   const hist = monthHistory(bookings, month, payday);
   // Laufender Monat: was schon gebucht ist – oder das Geplante, wenn das mehr ist
   const cur = hist[hist.length - 1];
@@ -118,7 +118,7 @@ export function Dashboard() {
 
         <div className="d-right">
           <div className="d-kpi">
-            <Link to="/fix" className="card plain kpi"><span className="muted small">Einnahmen</span><b><Money cents={s.income} /></b></Link>
+            <Link to="/fix" className="card plain kpi"><span className="muted small">Einnahmen</span><b><Money cents={s.income + s.extraIncome} /></b></Link>
             <Link to="/planen" className="card plain kpi"><span className="muted small">Ausgaben</span><b><Money cents={spendAll} /></b></Link>
             <Link to="/planen" className="card plain kpi"><span className="muted small">Übrig</span><b className={s.rest < 0 ? "neg" : "pos"}><Money cents={s.rest} /></b></Link>
           </div>

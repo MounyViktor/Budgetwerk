@@ -26,7 +26,7 @@ export function Home() {
   if (wide && data.accounts.length) return <Dashboard />;
   const { accounts, recurring, plan, bookings, month, payday } = data;
   const period = periodOf(month, payday);
-  const s = monthSummary(recurring, plan, bookings, month, accounts);
+  const s = monthSummary(recurring, plan, bookings, month, accounts, payday);
   const kinds = totalsByKind(accounts);
   const savers = accounts.filter((a) => a.kind === "spar");
   const goalSum = savers.reduce((a, x) => a + (x.goal_cents ?? 0), 0);

@@ -83,8 +83,12 @@ export interface MonthSummary {
   plannedSave: number;
   /** Diesen Monat per Kreditkarte geplant – zählt erst im Folgemonat */
   cardDeferred: number;
-  /** Per Kreditkarte im Vormonat geplant – wird diesen Monat ausgeglichen */
+  /** Minus auf den Kreditkarten (ohne Fixkosten, die schon bei den Fixkosten zählen) */
   cardCarry: number;
+  /** Ausgaben ohne Planposten in diesem Monat, von Konto oder Bargeld (Kreditkarte zählt über cardCarry) */
+  unplanned: number;
+  /** Was über das geplante Gehalt hinaus reingekommen ist (Rückzahlungen, Geldgeschenke …) */
+  extraIncome: number;
   rest: number;
   spentByPlan: Record<number, number>;
   spentTotal: number;
@@ -93,7 +97,7 @@ export interface MonthSummary {
 /** Planposten, die per Kreditkarte bezahlt werden */
 export const isCardItem = (p: PlanItem, accounts: Account[]) => p.type === "ausgabe" && accounts.some((a) => a.id === p.account_id && a.kind === "kredit");
 
-export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings: Booking[], month: string, accounts: Account[] = []): MonthSummary {
+export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings: Booking[], month: string, accounts: Account[] = [], payday: number | null = null): MonthSummary {
   const active = recurring.filter((r) => r.active);
   const income = active.filter((r) => r.type === "einnahme").reduce((a, r) => a + monthlyShare(r), 0);
   const fixed = active.filter((r) => r.type === "fix").reduce((a, r) => a + monthlyShare(r), 0);
@@ -114,13 +118,20 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
   const spendItems = items.filter((p) => p.type === "ausgabe");
   const plannedSpend = spendItems.filter((p) => !isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentByPlan), 0);
   const cardDeferred = spendItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentByPlan), 0);
-  // Kreditkarte: einfach das, was auf den Karten im Minus steht (Kontostand), nicht die geplanten Posten.
-  const cardCarry = accounts.reduce((a, acc) => a + cardDue(acc), 0);
+  // Echte Buchungen dieses Budgetmonats, damit „Übrig“ zu den Kontoständen passt.
+  const isCard = (id: number) => accounts.some((a) => a.id === id && a.kind === "kredit");
+  const inMonth = bookings.filter((b) => budgetMonthOf(b.date, payday) === month);
+  const unplanned = -inMonth.filter((b) => b.kind === "auszahlung" && b.amount_cents < 0 && !isCard(b.account_id)).reduce((a, b) => a + b.amount_cents, 0);
+  const received = inMonth.filter((b) => (b.kind === "einzahlung" || b.kind === "gehalt") && b.amount_cents > 0 && !isCard(b.account_id)).reduce((a, b) => a + b.amount_cents, 0);
+  const extraIncome = Math.max(0, received - income);
+  // Kreditkarte: einfach das, was auf den Karten im Minus steht. Fixkosten, die über die Karte laufen, zählen schon bei den Fixkosten.
+  const cardFix = -inMonth.filter((b) => b.kind === "fix" && b.amount_cents < 0 && isCard(b.account_id)).reduce((a, b) => a + b.amount_cents, 0);
+  const cardCarry = Math.max(0, accounts.reduce((a, acc) => a + cardDue(acc), 0) - cardFix);
   const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
   const free = income - fixed;
-  // Einnahmen − Fixkosten − Sparen − Kreditkarte aus dem Vormonat − Ausgaben direkt vom Konto
-  return { income, fixed, fixedYearlyShare, free, plannedSpend, plannedSave, cardDeferred, cardCarry,
-    rest: income - fixed - plannedSave - cardCarry - plannedSpend, spentByPlan, spentTotal };
+  // Einnahmen (+ weitere) − Fixkosten − Sparen − Kreditkarte − geplante Ausgaben vom Konto − ungeplante Ausgaben
+  return { income, fixed, fixedYearlyShare, free, plannedSpend, plannedSave, cardDeferred, cardCarry, unplanned, extraIncome,
+    rest: income + extraIncome - fixed - plannedSave - cardCarry - plannedSpend - unplanned, spentByPlan, spentTotal };
 }
 
 /** Echte Einnahmen und Ausgaben je Budgetmonat aus den Buchungen (für das Diagramm am PC). Umbuchungen und Sparen zählen nicht. */
@@ -191,7 +202,7 @@ export function outlook(args: {
   month: string; payday: number | null; startDate: string | null; done: Set<string>;
 }): { rows: Outlook[]; total: Outlook } {
   const { accounts, recurring, plan, bookings, month, payday, startDate, done } = args;
-  const s = monthSummary(recurring, plan, bookings, month, accounts);
+  const s = monthSummary(recurring, plan, bookings, month, accounts, payday);
   const period = periodOf(month, payday);
   const rows = new Map<number | null, Outlook>();
   const row = (id: number | null): Outlook => {

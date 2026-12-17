@@ -22,7 +22,7 @@ export function PlanPage() {
   const { accounts, recurring, plan, bookings, payday, groups } = data;
   const month = picked ?? data.month;
   const period = periodOf(month, payday);
-  const s = monthSummary(recurring, plan, bookings, month, accounts);
+  const s = monthSummary(recurring, plan, bookings, month, accounts, payday);
   const prevLabel = monthLabel(addMonths(month, -1)).split(" ")[0];
   const carryItems = plan.filter((p) => p.month === addMonths(month, -1) && isCardItem(p, accounts));
   const items = plan.filter((p) => p.month === month);
@@ -75,11 +75,11 @@ export function PlanPage() {
         <div className="card planitem carry">
           <div className="rowbtn">
             <span className="emoji">💳</span>
-            <span className="grow"><strong>Kreditkarte aus {prevLabel}</strong><br />
-              <span className="muted small">{carryItems.map((p) => `${p.emoji} ${p.name}`).join(", ")}</span></span>
+            <span className="grow"><strong>Kreditkarte (offenes Minus)</strong><br />
+              <span className="muted small">Aktuelles Minus auf der Karte{carryItems.length ? ` · u. a. ${carryItems.map((p) => `${p.emoji} ${p.name}`).join(", ")}` : ""}</span></span>
             <b>{euro(s.cardCarry)}</b>
           </div>
-          <p className="hint" style={{ marginBottom: 0 }}>Im {prevLabel} per Karte bezahlt, geht diesen Monat vom Konto ab. Den Ausgleich buchst du bei „Kreditkarten“.</p>
+          <p className="hint" style={{ marginBottom: 0 }}>So viel steht auf der Karte im Minus und geht vom Konto ab. Ist die Karte ausgeglichen, verschwindet die Zeile. Den Ausgleich buchst du bei „Kreditkarten“.</p>
         </div>
       )}
       {!spends.length && items.length > 0 && <Empty icon="🛒" title="Keine Ausgaben geplant">Lebensmittel, Tanken, Freizeit …</Empty>}

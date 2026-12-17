@@ -16,7 +16,7 @@ export function FixedPage() {
   const { busy, run } = useAction();
   if (!data) return null;
   const { accounts, recurring, plan, bookings, month, payday, settings, done } = data;
-  const s = monthSummary(recurring, plan, bookings, month, accounts);
+  const s = monthSummary(recurring, plan, bookings, month, accounts, payday);
   const year = yearlyFixed(recurring);
   const period = periodOf(month, payday);
   const income = recurring.filter((r) => r.type === "einnahme");

@@ -126,6 +126,26 @@ describe("Kreditkarte geplant", () => {
     const dez = monthSummary(r, plan, [], "2026-12", [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })]);
     expect([dez.plannedSpend, dez.cardDeferred]).toEqual([10000, 30000]);
   });
+  it("zieht ungeplante Ausgaben ab, rechnet weitere Einnahmen dazu und zählt Karten-Fixkosten nicht doppelt", () => {
+    const accounts = [acc(1, "giro", 0), acc(2, "kredit", -10000)];
+    const r = [
+      { id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 26, category: "", active: true },
+      { id: 2, type: "fix" as const, name: "Abo", amount_cents: 2200, account_id: 2, day: 1, category: "", active: true },
+    ];
+    const bk = (id: number, account_id: number, date: string, amount_cents: number, kind: "auszahlung" | "einzahlung" | "fix") =>
+      ({ id, account_id, date, amount_cents, note: "", kind, plan_id: null });
+    const bookings = [
+      bk(1, 1, "2026-11-26", 200030, "einzahlung"), // Gehalt, von Hand gebucht
+      bk(2, 1, "2026-12-02", 1811, "einzahlung"), // Rückzahlung
+      bk(3, 1, "2026-12-05", -4500, "auszahlung"), // ungeplant vom Konto
+      bk(4, 2, "2026-12-06", -7800, "auszahlung"), // ungeplant per Karte: steckt im Kartenminus
+      bk(5, 2, "2026-12-01", -2200, "fix"),
+      bk(6, 1, "2026-11-20", -99999, "auszahlung"), // Vormonat
+    ];
+    const s = monthSummary(r, [], bookings, "2026-12", accounts, 26);
+    expect([s.unplanned, s.extraIncome, s.cardCarry]).toEqual([4500, 1841, 7800]);
+    expect(s.rest).toBe(200000 + 1841 - 2200 - 7800 - 4500);
+  });
   it("Gehaltsrechnung: Einnahmen − Fixkosten − Sparen − Kreditkarte Vormonat − Ausgaben vom Konto", () => {
     const accounts = [acc(1, "giro", 100000), acc(2, "kredit", -35000, { settle_account_id: 1 })];
     const r = [
