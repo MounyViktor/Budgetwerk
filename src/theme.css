@@ -24,7 +24,7 @@ html, body { background: var(--bg); }
 .monthcard .donut svg circle:first-child { stroke: #2A2A2A; }
 
 /* Eingaben */
-input[type=text], input[type=search], select, textarea,
+input[type=text], input[type=url], input[type=search], select, textarea,
 .taskform input[type=date], .taskform input[type=time], .durpick input[type=time] { background-color: #2A2A2A; border-color: #333; color: #FFF; }
 input::placeholder, textarea::placeholder { color: #7A7A7A; }
 .qa-row input, .searchbox { background: #1C1C1C !important; border-color: #262626 !important; }

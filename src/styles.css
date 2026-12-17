@@ -122,7 +122,7 @@ label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .stats .neg { color: #FFB3C3; } .stats .pos { color: var(--mint); }
 .small { font-size: 13px; }
 .muted { color: var(--muted); }
-input[type=text], input[type=search], select, textarea {
+input[type=text], input[type=url], input[type=search], select, textarea {
   width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px;
   background-color: var(--white); color: var(--ink); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none;
   transition: border-color .2s, box-shadow .2s;
