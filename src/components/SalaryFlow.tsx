@@ -11,7 +11,7 @@ export function salaryParts(s: MonthSummary) {
   return [
     { key: "fix", label: "Fixkosten", value: s.fixed, color: FLOW_COLORS.fix },
     { key: "save", label: "Sparen", value: s.plannedSave, color: FLOW_COLORS.save },
-    { key: "card", label: "Kreditkarte (offenes Minus)", value: s.cardCarry, color: FLOW_COLORS.card },
+    { key: "card", label: "Kreditkarte", value: s.cardCarry, color: FLOW_COLORS.card },
     { key: "spend", label: "Geplante Ausgaben vom Konto", value: s.plannedSpend, color: FLOW_COLORS.spend },
     { key: "unplanned", label: "Ungeplante Ausgaben", value: s.unplanned, color: FLOW_COLORS.unplanned },
   ].filter((p) => (p.key !== "card" && p.key !== "unplanned") || p.value > 0); // nichts offen: Zeile weglassen
@@ -19,13 +19,14 @@ export function salaryParts(s: MonthSummary) {
 
 const DETAIL_TITLE: Record<string, string> = {
   income: "Einnahmen", extra: "Weitere Einnahmen", fix: "Fixkosten", save: "Sparen",
-  card: "Kreditkarte (offenes Minus)", spend: "Geplante Ausgaben vom Konto", unplanned: "Ungeplante Ausgaben",
+  card: "Kreditkarte", spend: "Geplante Ausgaben vom Konto", unplanned: "Ungeplante Ausgaben",
 };
 const DETAIL_HINT: Record<string, string> = {
-  extra: "Alles, was diesen Monat reingekommen ist. Als „weitere Einnahmen“ zählt nur, was über das geplante Gehalt hinausgeht.",
+  extra: "Alles, was diesen Monat auf Konto oder Bargeld reingekommen ist, auch Startguthaben. Als „weitere Einnahmen“ zählt, was über das geplante Gehalt hinausgeht.",
+  fix: "Fixkosten, die über die Kreditkarte laufen, stehen bei der Kreditkarte – sie gehen erst mit der Kartenabrechnung vom Konto.",
   spend: "Jeder Posten zählt mit dem Geplanten – oder mit mehr, wenn schon mehr ausgegeben wurde. Per Karte geplante Posten zählen erst im Folgemonat.",
-  unplanned: "Ausgaben ohne Planposten. Kreditkarten-Ausgaben und der Ausgleich der Karte zählen hier nicht.",
-  card: "Was zu Beginn des Monats auf der Karte im Minus stand. Kartenausgaben dieses Monats kommen erst im nächsten Monat dran.",
+  unplanned: "Ausgaben ohne Planposten vom Konto oder Bargeld. Kartenausgaben stehen bei der Kreditkarte.",
+  card: "Was diesen Monat an die Karte gezahlt wurde (Kartenausgleich, auch per Umbuchung). Solange noch nichts gezahlt ist: das Minus vom Monatsanfang. Kartenausgaben dieses Monats kommen erst im nächsten Monat dran.",
 };
 
 export function SalaryFlow({ s, compact }: { s: MonthSummary; prevLabel?: string; compact?: boolean }) {

@@ -83,7 +83,7 @@ export interface MonthSummary {
   plannedSave: number;
   /** Diesen Monat per Kreditkarte geplant – zählt erst im Folgemonat */
   cardDeferred: number;
-  /** Minus auf den Kreditkarten zu Beginn des Monats (aus dem Vormonat), ohne Fixkosten, die dort schon zählten */
+  /** Kreditkarte: diesen Monat an die Karten gezahlt – oder, solange noch nicht bezahlt, das Minus zu Beginn des Monats */
   cardCarry: number;
   /** Ausgaben ohne Planposten in diesem Monat, von Konto oder Bargeld (Kreditkarte zählt über cardCarry) */
   unplanned: number;
@@ -119,8 +119,10 @@ export interface DetailRow { label: string; sub?: string; cents: number }
 export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings: Booking[], month: string, accounts: Account[] = [], payday: number | null = null): MonthSummary {
   const active = recurring.filter((r) => r.active);
   const income = active.filter((r) => r.type === "einnahme").reduce((a, r) => a + monthlyShare(r), 0);
-  const fixed = active.filter((r) => r.type === "fix").reduce((a, r) => a + monthlyShare(r), 0);
-  const fixedYearlyShare = active.filter((r) => r.type === "fix" && isYearly(r)).reduce((a, r) => a + monthlyShare(r), 0);
+  const viaCard = (r: Recurring) => accounts.some((a) => a.id === r.account_id && a.kind === "kredit");
+  // Fixkosten, die über die Kreditkarte laufen, gehen erst mit der Kartenabrechnung vom Konto: sie zählen bei der Kreditkarte.
+  const fixed = active.filter((r) => r.type === "fix" && !viaCard(r)).reduce((a, r) => a + monthlyShare(r), 0);
+  const fixedYearlyShare = active.filter((r) => r.type === "fix" && isYearly(r) && !viaCard(r)).reduce((a, r) => a + monthlyShare(r), 0);
   const items = plan.filter((p) => p.month === month);
   const ids = new Set(items.map((p) => p.id));
   const spentByPlan: Record<number, number> = {};
@@ -140,9 +142,12 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
   // Echte Buchungen dieses Budgetmonats, damit „Übrig“ zu den Kontoständen passt.
   const isCard = (id: number) => accounts.some((a) => a.id === id && a.kind === "kredit");
   const inMonth = bookings.filter((b) => budgetMonthOf(b.date, payday) === month);
-  const unplannedList = unplannedBookings(bookings, accounts, month, payday);
+  function inMonthNonCard() { return inMonth.filter((b) => !isCard(b.account_id)); }
+  const unplannedList = [...unplannedBookings(bookings, accounts, month, payday),
+    ...inMonthNonCard().filter((b) => b.kind === "korrektur" && b.amount_cents < 0)];
   const unplanned = -unplannedList.reduce((a, b) => a + b.amount_cents, 0);
-  const receivedList = inMonth.filter((b) => (b.kind === "einzahlung" || b.kind === "gehalt") && b.amount_cents > 0 && !isCard(b.account_id));
+  // Alles, was auf Konto oder Bargeld reinkam – auch Startguthaben und Korrekturen, damit „Übrig“ zu den Kontoständen passt.
+  const receivedList = inMonth.filter((b) => (b.kind === "einzahlung" || b.kind === "gehalt" || b.kind === "korrektur") && b.amount_cents > 0 && !isCard(b.account_id));
   const received = receivedList.reduce((a, b) => a + b.amount_cents, 0);
   const extraIncome = Math.max(0, received - income);
   // Kreditkarte zählt erst im Folgemonat: abgezogen wird das Minus, das zu Beginn dieses Monats auf der Karte stand.
@@ -152,11 +157,11 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
     return { label: a.name, sub: "Minus zu Beginn des Monats", cents: Math.max(0, -(a.balance_cents - later)) };
   }).filter((r) => r.cents > 0);
   const startDebt = cardRows.reduce((a, r) => a + r.cents, 0);
-  // Fixkosten, die im Vormonat über die Karte liefen, zählten dort schon bei den Fixkosten.
-  const prevMonth = addMonths(month, -1);
-  const cardFixPrev = -bookings.filter((b) => b.kind === "fix" && b.amount_cents < 0 && isCard(b.account_id) && budgetMonthOf(b.date, payday) === prevMonth)
-    .reduce((a, b) => a + b.amount_cents, 0);
-  const cardCarry = Math.max(0, startDebt - cardFixPrev);
+  // Diesen Monat tatsächlich an die Karten gezahlt: Ausgleich per Auszahlung („Kreditkarte“) oder Umbuchung auf die Karte.
+  const paidList = inMonth.filter((b) => (isCardSettlement(b, accounts) && b.amount_cents < 0) || (b.kind === "umbuchung" && b.amount_cents > 0 && isCard(b.account_id)));
+  const paidToCards = paidList.reduce((a, b) => a + Math.abs(b.amount_cents), 0);
+  // Geplant wird mit dem Minus vom Monatsanfang; ist schon mehr bezahlt, zählt das Bezahlte.
+  const cardCarry = Math.max(startDebt, paidToCards);
   const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
   const free = income - fixed;
   // Einnahmen (+ weitere) − Fixkosten − Sparen − Kreditkarte − geplante Ausgaben vom Konto − ungeplante Ausgaben
@@ -165,16 +170,18 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
   const details: Record<string, DetailRow[]> = {
     income: active.filter((r) => r.type === "einnahme").map((r) => ({ label: r.name, sub: isYearly(r) ? "jährlich, anteilig" : accName(r.account_id), cents: monthlyShare(r) })),
     extra: receivedList.map((b) => ({ label: b.note || "Einzahlung", sub: `${dayLabel(b.date)} · ${accName(b.account_id)}`, cents: b.amount_cents })),
-    fix: active.filter((r) => r.type === "fix").sort((a, b) => monthlyShare(b) - monthlyShare(a))
+    fix: active.filter((r) => r.type === "fix" && !viaCard(r)).sort((a, b) => monthlyShare(b) - monthlyShare(a))
       .map((r) => ({ label: r.name, sub: isYearly(r) ? `jährlich ${(r.amount_cents / 100).toFixed(2).replace(".", ",")} €, anteilig` : accName(r.account_id), cents: monthlyShare(r) })),
     save: items.filter((p) => p.type === "sparen").map((p) => ({ label: `${p.emoji} ${p.name}`, cents: p.amount_cents })),
-    card: cardFixPrev > 0 ? [...cardRows, { label: "Abzüglich Fixkosten per Karte", sub: "zählten im Vormonat schon bei den Fixkosten", cents: -cardFixPrev }] : cardRows,
+    card: paidToCards >= startDebt && paidToCards > 0
+      ? paidList.map((b) => ({ label: b.note || "Kartenausgleich", sub: `${dayLabel(b.date)} · ${isCard(b.account_id) ? `auf ${accName(b.account_id)}` : `von ${accName(b.account_id)}`}`, cents: Math.abs(b.amount_cents) }))
+      : cardRows,
     spend: spendItems.filter((p) => !isCardItem(p, accounts)).sort((a, b) => counted(b, spentByPlan) - counted(a, spentByPlan)).map((p) => {
       const spent = spentByPlan[p.id] ?? 0;
       const euroS = (c: number) => (c / 100).toFixed(2).replace(".", ",");
       return { label: `${p.emoji} ${p.name}`, sub: `${euroS(spent)} € von ${euroS(p.amount_cents)} € ausgegeben`, cents: counted(p, spentByPlan) };
     }),
-    unplanned: unplannedList.map((b) => ({ label: b.note || "Ausgabe", sub: `${dayLabel(b.date)} · ${accName(b.account_id)}`, cents: -b.amount_cents })),
+    unplanned: unplannedList.map((b) => ({ label: b.note || (b.kind === "korrektur" ? "Korrektur" : "Ausgabe"), sub: `${dayLabel(b.date)} · ${accName(b.account_id)}`, cents: -b.amount_cents })),
   };
   return { income, fixed, fixedYearlyShare, free, plannedSpend, plannedSave, cardDeferred, cardCarry, unplanned, extraIncome, details,
     rest: income + extraIncome - fixed - plannedSave - cardCarry - plannedSpend - unplanned, spentByPlan, spentTotal };

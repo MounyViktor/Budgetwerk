@@ -77,11 +77,11 @@ export function PlanPage() {
         <div className="card planitem carry">
           <div className="rowbtn">
             <span className="emoji">💳</span>
-            <span className="grow"><strong>Kreditkarte (offenes Minus)</strong><br />
-              <span className="muted small">Aktuelles Minus auf der Karte{carryItems.length ? ` · u. a. ${carryItems.map((p) => `${p.emoji} ${p.name}`).join(", ")}` : ""}</span></span>
+            <span className="grow"><strong>Kreditkarte</strong><br />
+              <span className="muted small">Kartenabrechnung, die diesen Monat vom Konto geht{carryItems.length ? ` · u. a. ${carryItems.map((p) => `${p.emoji} ${p.name}`).join(", ")}` : ""}</span></span>
             <b>{euro(s.cardCarry)}</b>
           </div>
-          <p className="hint" style={{ marginBottom: 0 }}>So viel steht auf der Karte im Minus und geht vom Konto ab. Ist die Karte ausgeglichen, verschwindet die Zeile. Den Ausgleich buchst du bei „Kreditkarten“.</p>
+          <p className="hint" style={{ marginBottom: 0 }}>Schon an die Karte gezahlt (auch per Umbuchung) – oder, solange noch nichts gezahlt ist, das Minus vom Monatsanfang. Den Ausgleich buchst du bei „Kreditkarten“.</p>
         </div>
       )}
       {!spends.length && items.length > 0 && <Empty icon="🛒" title="Keine Ausgaben geplant">Lebensmittel, Tanken, Freizeit …</Empty>}
@@ -132,7 +132,7 @@ export function PlanPage() {
           <div className="card list compactlist">
             {unplannedAcc.map((b) => <UnplannedRow key={b.id} b={b} account={acc(b.account_id)} />)}
           </div>
-          <p className="hint">Ausgaben ohne Planposten, z. B. aus dem Kontoauszug. Kreditkarten-Ausgaben und der Ausgleich der Karte stehen hier nicht: Die Karte zählt erst im Folgemonat.</p>
+          <p className="hint">Ausgaben ohne Planposten, z. B. aus dem Kontoauszug. Kartenausgaben und der Ausgleich der Karte stehen bei der Kreditkarte.</p>
         </>
       )}
 

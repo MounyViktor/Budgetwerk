@@ -130,31 +130,32 @@ describe("Kreditkarte geplant", () => {
     // Guthaben auf der Karte zählt nicht
     expect(monthSummary(r, [], [], "2027-01", [acc(2, "kredit", 5000)], 26).cardCarry).toBe(0);
   });
-  it("zieht ungeplante Ausgaben ab, rechnet weitere Einnahmen dazu und zählt Karten-Fixkosten nicht doppelt", () => {
-    const accounts = [acc(1, "giro", 0), acc(2, "kredit", -10000)]; // −78 − 22 aus Dezember
+  it("passt zu den Kontoständen: Kartenausgleich und Umbuchung auf die Karte zählen, Karten-Fixkosten bei der Karte", () => {
+    const accounts = [acc(1, "giro", 0), acc(2, "kredit", -10000), acc(3, "giro", 0)];
     const r = [
       { id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 26, category: "", active: true },
-      { id: 2, type: "fix" as const, name: "Abo", amount_cents: 2200, account_id: 2, day: 1, category: "", active: true },
+      { id: 2, type: "fix" as const, name: "Miete", amount_cents: 50000, account_id: 1, day: 1, category: "", active: true },
+      { id: 3, type: "fix" as const, name: "Abo", amount_cents: 2200, account_id: 2, day: 1, category: "", active: true },
     ];
-    const bk = (id: number, account_id: number, date: string, amount_cents: number, kind: "auszahlung" | "einzahlung" | "fix") =>
-      ({ id, account_id, date, amount_cents, note: "", kind, plan_id: null });
+    const bk = (id: number, account_id: number, date: string, amount_cents: number, kind: "auszahlung" | "einzahlung" | "fix" | "umbuchung" | "korrektur", note = "") =>
+      ({ id, account_id, date, amount_cents, note, kind, plan_id: null });
     const bookings = [
-      bk(1, 1, "2026-11-26", 200030, "einzahlung"), // Gehalt, von Hand gebucht
-      bk(2, 1, "2026-12-02", 1811, "einzahlung"), // Rückzahlung
-      bk(3, 1, "2026-12-05", -4500, "auszahlung"), // ungeplant vom Konto
-      bk(4, 2, "2026-12-06", -7800, "auszahlung"), // ungeplant per Karte: steckt im Kartenminus
-      bk(5, 2, "2026-12-01", -2200, "fix"),
-      bk(6, 1, "2026-11-20", -99999, "auszahlung"), // Vormonat
-      { ...bk(7, 1, "2026-11-27", -68200, "auszahlung"), note: "Kreditkarte" }, // Ausgleich der Karte: keine Ausgabe
+      bk(1, 1, "2026-11-26", 200030, "einzahlung", "Gehalt"),
+      bk(2, 3, "2026-11-26", 5000, "korrektur", "Startguthaben"),
+      bk(3, 1, "2026-11-27", -68200, "auszahlung", "Kreditkarte"), // Kartenausgleich
+      bk(4, 3, "2026-12-04", -2200, "umbuchung"), bk(5, 2, "2026-12-04", 2200, "umbuchung"), // Umbuchung auf die Karte
+      bk(6, 1, "2026-12-05", -4500, "auszahlung", "Döner"),
+      bk(7, 2, "2026-12-06", -7800, "auszahlung", "Temu"), // per Karte: erst nächsten Monat
+      bk(8, 2, "2026-12-01", -2200, "fix", "Abo"),
+      bk(9, 1, "2026-12-01", -50000, "fix", "Miete"),
+      bk(10, 1, "2026-12-02", -10000, "umbuchung"), bk(11, 3, "2026-12-02", 10000, "umbuchung"), // zwischen eigenen Konten: neutral
     ];
     const s = monthSummary(r, [], bookings, "2026-12", accounts, 26);
-    // Kartenzahlungen dieses Monats (78 € + Abo) zählen erst im Januar
-    expect([s.unplanned, s.extraIncome, s.cardCarry]).toEqual([4500, 1841, 0]);
-    expect(s.details.unplanned.map((d) => d.cents)).toEqual([4500]);
-    expect(s.details.fix.map((d) => d.label)).toEqual(["Abo"]);
-    expect(s.rest).toBe(200000 + 1841 - 2200 - 4500);
-    // Januar: Minus vom Monatsanfang 100 € minus das Abo, das schon im Dezember bei den Fixkosten zählte
-    expect(monthSummary(r, [], bookings, "2027-01", accounts, 26).cardCarry).toBe(10000 - 2200);
+    expect([s.fixed, s.cardCarry, s.unplanned, s.extraIncome]).toEqual([50000, 70400, 4500, 5030]);
+    // Übrig = was auf Konto und Bargeld liegt (Konten 1 und 3), wenn alles Geplante bezahlt ist
+    const balances = bookings.filter((b) => b.account_id !== 2).reduce((a, b) => a + b.amount_cents, 0);
+    expect(s.rest).toBe(balances);
+    expect(s.details.card.map((d) => d.cents)).toEqual([68200, 2200]);
   });
   it("Gehaltsrechnung: Einnahmen − Fixkosten − Sparen − Kreditkarte Vormonat − Ausgaben vom Konto", () => {
     const accounts = [acc(1, "giro", 100000), acc(2, "kredit", -35000, { settle_account_id: 1 })];
