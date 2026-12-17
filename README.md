@@ -35,7 +35,7 @@ Keine Bankverbindung: Konten werden von Hand angelegt, alle Daten bleiben auf de
 Teilewerk ist ein Bereich von Budgetwerk (eigener Reiter, Adressen `#/teilewerk/…`),
 mit Budgetwerks Navigation und Design. Der Quellcode kommt beim Build aus dem Repo MounyViktor/Teilewerk
 (`teilewerk/`, nicht eingecheckt); eingebunden werden `TeilewerkContent` und `themes/werkstatt.css`.
-Teilewerk nutzt seine eigene Datenbank im Browser, getrennt von Budgetwerk. Gebaut wird bei jedem Push und täglich.
+Teilewerk nutzt seine eigene Datenbank im Browser, getrennt von Budgetwerk. Das GoBD-Archiv von Teilewerk (Prüfsummen, Hash-Kette, Prüfer-Export) liegt unter Teilewerk → Mehr → Archiv und Prüfung (`#/teilewerk/archiv`). Gebaut wird bei jedem Push und täglich.
 Lokal: `git clone https://github.com/MounyViktor/Teilewerk.git teilewerk` und `teilewerk/public/form-logo.png` nach `public/` kopieren.
 Das runde Logo (`public/logo-rund.png`) liegt schwarz-weiß in Budgetwerk.
 
