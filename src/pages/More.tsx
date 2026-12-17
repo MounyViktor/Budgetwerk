@@ -5,6 +5,7 @@ import { buildFullBackup, restoreFullBackup } from "../lib/fullbackup";
 import { BANKS } from "../lib/banks";
 import { BankLogo, useAction } from "../ui";
 import { useState } from "react";
+import { SyncCard } from "../components/SyncCard";
 import { disablePush, enablePush, pushState, syncNow, testPush } from "../lib/push";
 
 export function More() {
@@ -18,6 +19,8 @@ export function More() {
         <a href="#/bargeld" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./banks/bargeld.png" alt="" /><span><strong>Bargeld</strong><br /><span className="muted small">Geldbeutel und Abhebungen</span></span></span><span className="chev">›</span></a>
         <a href="#/fix" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🔁</span><span><strong>Gehalt & Fixkosten</strong><br /><span className="muted small">Budgetmonat, monatlich und jährlich</span></span></span><span className="chev">›</span></a>
       </div>
+
+      <SyncCard />
 
       <Reminders />
 

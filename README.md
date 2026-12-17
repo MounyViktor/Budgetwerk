@@ -18,6 +18,9 @@ Keine Bankverbindung: Konten werden von Hand angelegt, alle Daten bleiben auf de
 - **Rückgängig:** Ausgaben, Ein-/Auszahlungen, Bargeld und Sparraten lassen sich direkt im Hinweis oder am Planposten zurücknehmen.
 - **Sicherung** für Budgetwerk und Teilewerk zusammen als eine ZIP-Datei (`budgetwerk.json` + `teilewerk.zip`).
   Ältere Budgetwerk-JSON- und Teilewerk-ZIP-Sicherungen lassen sich weiter einspielen. Teilewerk wird nur in ein leeres Teilewerk eingespielt.
+- **PC und Handy abgleichen** über den eigenen Dropbox-App-Ordner (Mehr → „PC und Handy abgleichen“):
+  `budgetwerk.json` und `teilewerk.zip` werden automatisch hoch- und heruntergeladen. Haben beide Geräte etwas geändert,
+  fragt die App, welcher Stand gilt. Teilewerk wird nur ersetzt, wenn der neue Stand alle Rechnungen von hier enthält.
 - **Gehaltsrechnung:** Einnahmen − Fixkosten − Sparen − Kreditkarte aus dem Vormonat − Ausgaben vom Konto = übrig.
   Was diesen Monat per Kreditkarte bezahlt wird, erscheint im Folgemonat als „Kreditkarte aus Vormonat“.
 - **Handy und PC:** Am Handy fünf Reiter unten (Start, Planen, Aufgaben, Teilewerk, Mehr).

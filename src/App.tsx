@@ -9,6 +9,9 @@ import { PlanPage } from "./pages/Plan";
 import { TasksPage } from "./pages/Tasks";
 import { TeilewerkSection } from "./pages/Teilewerk";
 import { syncRecurring } from "./lib/store";
+import { onChange as onDbChange } from "./lib/db";
+import { onSyncStatus, syncNow as syncDropbox } from "./lib/sync";
+import { useSyncStatus } from "./components/SyncCard";
 import { startPushSync } from "./lib/push";
 import { ToastProvider, useRoute, useToast } from "./ui";
 
@@ -40,6 +43,13 @@ const TOP = [
   { to: "/mehr", label: "Mehr", match: (r: string) => r.startsWith("/mehr") },
 ];
 
+function SyncBadge() {
+  const s = useSyncStatus();
+  if (!s.connected) return <a href="#/mehr" className="topbtn">Sicherung</a>;
+  const label = s.busy ? "Gleiche ab …" : s.conflicts.length ? "Abgleich: bitte entscheiden" : s.error ? "Abgleich: offline" : "Abgeglichen";
+  return <a href="#/mehr" className={`topbtn${s.conflicts.length || s.error ? " warn" : ""}`} title={s.lastAt ? `Zuletzt: ${new Date(s.lastAt).toLocaleString("de-DE")}` : undefined}>☁︎ {label}</a>;
+}
+
 function TopBar({ route }: { route: string }) {
   return (
     <header className="topbar">
@@ -50,7 +60,7 @@ function TopBar({ route }: { route: string }) {
             <a key={t.to} href={`#${t.to}`} className={t.match(route) ? "on" : ""} aria-current={t.match(route) ? "page" : undefined}>{t.label}</a>
           ))}
         </nav>
-        <a href="#/mehr" className="topbtn">Sicherung</a>
+        <SyncBadge />
       </div>
     </header>
   );
@@ -85,15 +95,34 @@ function InstallHint() {
   );
 }
 
-/** Bucht fällige Gehälter und Fixkosten beim Öffnen und wenn die App wieder in den Vordergrund kommt. */
+/** Gleicht mit Dropbox ab und bucht danach fällige Gehälter und Fixkosten – beim Öffnen und wenn die App wieder in den Vordergrund kommt. */
 function AutoSync() {
   const toast = useToast();
   useEffect(() => {
-    const run = () => syncRecurring().then((n) => { if (n) toast(`${n} fällige ${n === 1 ? "Buchung" : "Buchungen"} automatisch erstellt.`); }).catch(() => undefined);
+    const book = () => syncRecurring().then((n) => { if (n) toast(`${n} fällige ${n === 1 ? "Buchung" : "Buchungen"} automatisch erstellt.`); }).catch(() => undefined);
+    // Erst den Stand vom anderen Gerät holen, dann buchen – sonst buchen beide Geräte dasselbe Gehalt.
+    const run = async () => { await syncDropbox(); await book(); };
     void run();
-    const vis = () => { if (document.visibilityState === "visible") void run(); };
+    const vis = () => {
+      if (document.visibilityState === "visible") void run();
+      else void syncDropbox(); // Änderungen noch hochladen, bevor die App in den Hintergrund geht
+    };
     document.addEventListener("visibilitychange", vis);
-    return () => document.removeEventListener("visibilitychange", vis);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const offChange = onDbChange(() => { clearTimeout(timer); timer = setTimeout(() => void syncDropbox({ light: true }), 4000); });
+    const poll = setInterval(() => { if (document.visibilityState === "visible") void syncDropbox({ light: true }); }, 30_000);
+    let lastConflictToast = 0;
+    const offStatus = onSyncStatus((_s, ev) => {
+      if (ev?.startsWith("pulled:")) {
+        const tw = ev.includes("teilewerk");
+        toast("Daten vom anderen Gerät übernommen.", "ok", tw ? { label: "Neu laden", fn: async () => location.reload() } : undefined);
+      }
+      if (ev === "conflict" && Date.now() - lastConflictToast > 10 * 60_000) {
+        lastConflictToast = Date.now();
+        toast("PC und Handy wurden beide geändert – bitte unter Mehr entscheiden.", "err", { label: "Ansehen", fn: async () => { location.hash = "#/mehr"; } });
+      }
+    });
+    return () => { document.removeEventListener("visibilitychange", vis); offChange(); offStatus(); clearInterval(poll); clearTimeout(timer); };
   }, [toast]);
   // Offene Aufgaben an den Erinnerungs-Server melden und Zahl am App-Symbol setzen
   useEffect(() => startPushSync(), []);
