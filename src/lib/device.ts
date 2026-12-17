@@ -4,7 +4,9 @@ export type SaveResult = "shared" | "downloaded" | "cancelled";
 
 /** Öffnet auf dem iPhone das Teilen-Menü („In Dateien sichern“, iCloud Drive …). Muss direkt aus einem Fingertipp kommen. */
 export async function saveFile(file: File): Promise<SaveResult> {
-  if (navigator.canShare?.({ files: [file] })) {
+  // Teilen-Menü nur auf Handy und Tablet. Am PC (Windows, Mac) wird direkt heruntergeladen:
+  // Das Teilen-Fenster von Windows kann eine Datei nicht speichern.
+  if (isMobileDevice() && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
       return "shared";
@@ -40,4 +42,10 @@ export async function requestPersistence(): Promise<void> {
 
 export function vibrate(ms = 12) {
   try { navigator.vibrate?.(ms); } catch { /* nicht unterstützt */ }
+}
+
+/** Handy oder Tablet (iPhone, iPad, Android). iPadOS meldet sich als Mac, hat aber einen Touchscreen. */
+export function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
