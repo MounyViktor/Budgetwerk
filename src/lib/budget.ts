@@ -83,7 +83,7 @@ export interface MonthSummary {
   plannedSave: number;
   /** Diesen Monat per Kreditkarte geplant – zählt erst im Folgemonat */
   cardDeferred: number;
-  /** Minus auf den Kreditkarten (ohne Fixkosten, die schon bei den Fixkosten zählen) */
+  /** Minus auf den Kreditkarten zu Beginn des Monats (aus dem Vormonat), ohne Fixkosten, die dort schon zählten */
   cardCarry: number;
   /** Ausgaben ohne Planposten in diesem Monat, von Konto oder Bargeld (Kreditkarte zählt über cardCarry) */
   unplanned: number;
@@ -124,9 +124,17 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
   const unplanned = -inMonth.filter((b) => b.kind === "auszahlung" && b.amount_cents < 0 && !isCard(b.account_id)).reduce((a, b) => a + b.amount_cents, 0);
   const received = inMonth.filter((b) => (b.kind === "einzahlung" || b.kind === "gehalt") && b.amount_cents > 0 && !isCard(b.account_id)).reduce((a, b) => a + b.amount_cents, 0);
   const extraIncome = Math.max(0, received - income);
-  // Kreditkarte: einfach das, was auf den Karten im Minus steht. Fixkosten, die über die Karte laufen, zählen schon bei den Fixkosten.
-  const cardFix = -inMonth.filter((b) => b.kind === "fix" && b.amount_cents < 0 && isCard(b.account_id)).reduce((a, b) => a + b.amount_cents, 0);
-  const cardCarry = Math.max(0, accounts.reduce((a, acc) => a + cardDue(acc), 0) - cardFix);
+  // Kreditkarte zählt erst im Folgemonat: abgezogen wird das Minus, das zu Beginn dieses Monats auf der Karte stand.
+  // Was in diesem Monat per Karte bezahlt wird, kommt erst im nächsten Monat dran.
+  const startDebt = accounts.filter((a) => a.kind === "kredit").reduce((sum, a) => {
+    const later = bookings.filter((b) => b.account_id === a.id && budgetMonthOf(b.date, payday) >= month).reduce((x, b) => x + b.amount_cents, 0);
+    return sum + Math.max(0, -(a.balance_cents - later));
+  }, 0);
+  // Fixkosten, die im Vormonat über die Karte liefen, zählten dort schon bei den Fixkosten.
+  const prevMonth = addMonths(month, -1);
+  const cardFixPrev = -bookings.filter((b) => b.kind === "fix" && b.amount_cents < 0 && isCard(b.account_id) && budgetMonthOf(b.date, payday) === prevMonth)
+    .reduce((a, b) => a + b.amount_cents, 0);
+  const cardCarry = Math.max(0, startDebt - cardFixPrev);
   const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
   const free = income - fixed;
   // Einnahmen (+ weitere) − Fixkosten − Sparen − Kreditkarte − geplante Ausgaben vom Konto − ungeplante Ausgaben

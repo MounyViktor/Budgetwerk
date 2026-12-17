@@ -113,21 +113,25 @@ describe("Kreditkarte geplant", () => {
     ({ id, name: String(id), bank: "sparkasse", kind, balance_cents: bal, created_at: "", ...extra });
   const it2 = (id: number, month: string, amount: number, account_id: number): PlanItem =>
     ({ id, month, type: "ausgabe", name: "x", emoji: "🎁", amount_cents: amount, account_id, target_account_id: null, done: false });
-  it("Kreditkarte zieht genau das Minus der Karte ab, bei 0 nichts", () => {
-    const r = [{ id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 1, category: "", active: true }];
-    const plan = [it2(1, "2026-12", 30000, 2), it2(2, "2026-12", 10000, 1)];
-    const paid = monthSummary(r, plan, [], "2027-01", [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })]);
-    expect([paid.cardCarry, paid.rest]).toEqual([0, 200000]);
-    const open = monthSummary(r, plan, [], "2027-01", [acc(1, "giro", 100000), acc(2, "kredit", -41257, { settle_account_id: 1 })]);
-    expect([open.cardCarry, open.rest]).toEqual([41257, 200000 - 41257]);
-    // Guthaben auf der Karte zählt nicht als Minus
-    expect(monthSummary(r, plan, [], "2027-01", [acc(2, "kredit", 5000)]).cardCarry).toBe(0);
-    // per Karte geplante Ausgaben zählen nicht beim Konto
-    const dez = monthSummary(r, plan, [], "2026-12", [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })]);
-    expect([dez.plannedSpend, dez.cardDeferred]).toEqual([10000, 30000]);
+  it("Kreditkarte zählt erst im Folgemonat mit dem Minus vom Monatsanfang", () => {
+    const r = [{ id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 26, category: "", active: true }];
+    const card = (bal: number) => [acc(1, "giro", 100000), acc(2, "kredit", bal, { settle_account_id: 1 })];
+    const pay = (id: number, date: string, amount_cents: number) => ({ id, account_id: 2, date, amount_cents, note: "", kind: "auszahlung" as const, plan_id: null });
+    // Im Dezember (26.11.–25.12.) 300 € per Karte: zählt im Dezember nicht …
+    const bookings = [pay(1, "2026-12-05", -30000)];
+    const dez = monthSummary(r, [], bookings, "2026-12", card(-30000), 26);
+    expect([dez.cardCarry, dez.rest]).toEqual([0, 200000]);
+    // … sondern im Januar
+    const jan = monthSummary(r, [], bookings, "2027-01", card(-30000), 26);
+    expect(jan.cardCarry).toBe(30000);
+    // Im Januar wird ausgeglichen und neu per Karte gezahlt: Januar zieht weiter die 300 € vom Monatsanfang ab
+    const more = [...bookings, { ...pay(2, "2026-12-28", 30000), kind: "umbuchung" as const }, pay(3, "2027-01-02", -5000)];
+    expect(monthSummary(r, [], more, "2027-01", card(-5000), 26).cardCarry).toBe(30000);
+    // Guthaben auf der Karte zählt nicht
+    expect(monthSummary(r, [], [], "2027-01", [acc(2, "kredit", 5000)], 26).cardCarry).toBe(0);
   });
   it("zieht ungeplante Ausgaben ab, rechnet weitere Einnahmen dazu und zählt Karten-Fixkosten nicht doppelt", () => {
-    const accounts = [acc(1, "giro", 0), acc(2, "kredit", -10000)];
+    const accounts = [acc(1, "giro", 0), acc(2, "kredit", -10000)]; // −78 − 22 aus Dezember
     const r = [
       { id: 1, type: "einnahme" as const, name: "G", amount_cents: 200000, account_id: 1, day: 26, category: "", active: true },
       { id: 2, type: "fix" as const, name: "Abo", amount_cents: 2200, account_id: 2, day: 1, category: "", active: true },
@@ -143,8 +147,11 @@ describe("Kreditkarte geplant", () => {
       bk(6, 1, "2026-11-20", -99999, "auszahlung"), // Vormonat
     ];
     const s = monthSummary(r, [], bookings, "2026-12", accounts, 26);
-    expect([s.unplanned, s.extraIncome, s.cardCarry]).toEqual([4500, 1841, 7800]);
-    expect(s.rest).toBe(200000 + 1841 - 2200 - 7800 - 4500);
+    // Kartenzahlungen dieses Monats (78 € + Abo) zählen erst im Januar
+    expect([s.unplanned, s.extraIncome, s.cardCarry]).toEqual([4500, 1841, 0]);
+    expect(s.rest).toBe(200000 + 1841 - 2200 - 4500);
+    // Januar: Minus vom Monatsanfang 100 € minus das Abo, das schon im Dezember bei den Fixkosten zählte
+    expect(monthSummary(r, [], bookings, "2027-01", accounts, 26).cardCarry).toBe(10000 - 2200);
   });
   it("Gehaltsrechnung: Einnahmen − Fixkosten − Sparen − Kreditkarte Vormonat − Ausgaben vom Konto", () => {
     const accounts = [acc(1, "giro", 100000), acc(2, "kredit", -35000, { settle_account_id: 1 })];
