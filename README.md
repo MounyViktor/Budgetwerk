@@ -19,8 +19,10 @@ Keine Bankverbindung: Konten werden von Hand angelegt, alle Daten bleiben auf de
 - **Sicherung** für Budgetwerk und Teilewerk zusammen als eine ZIP-Datei (`budgetwerk.json` + `teilewerk.zip`).
   Ältere Budgetwerk-JSON- und Teilewerk-ZIP-Sicherungen lassen sich weiter einspielen. Teilewerk wird nur in ein leeres Teilewerk eingespielt.
 - **PC und Handy abgleichen** über den eigenen Dropbox-App-Ordner (Mehr → „PC und Handy abgleichen“):
-  `budgetwerk.json` und `teilewerk.zip` werden automatisch hoch- und heruntergeladen. Haben beide Geräte etwas geändert,
-  fragt die App, welcher Stand gilt. Teilewerk wird nur ersetzt, wenn der neue Stand alle Rechnungen von hier enthält.
+  Eine einzige Datei `budgetwerk-teilewerk.zip` (zugleich eine vollständige Sicherung) wird automatisch hoch- und heruntergeladen.
+  Wurden auf zwei Geräten verschiedene Teile geändert, führt die App das still zusammen; wurde derselbe Teil auf beiden geändert,
+  fragt sie, welcher Stand gilt. Beim Tippen wird höchstens alle 3 Minuten hochgeladen, beim Schließen sofort.
+  Die alten Dateien `budgetwerk.json` und `teilewerk.zip` werden beim ersten Start einmal gelesen und danach nicht mehr gebraucht. Teilewerk wird nur ersetzt, wenn der neue Stand alle Rechnungen von hier enthält.
 - **Gehaltsrechnung:** Einnahmen − Fixkosten − Sparen − Kreditkarte aus dem Vormonat − Ausgaben vom Konto = übrig.
   Was diesen Monat per Kreditkarte bezahlt wird, erscheint im Folgemonat als „Kreditkarte aus Vormonat“.
 - **Handy und PC:** Am Handy fünf Reiter unten (Start, Planen, Aufgaben, Teilewerk, Mehr).

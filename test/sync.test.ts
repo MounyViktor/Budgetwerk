@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { decide, getSyncStatus, resolveConflict, syncNow } from "../src/lib/sync";
+import { decidePart, getSyncStatus, resolveConflict, SYNC_PATH, syncNow } from "../src/lib/sync";
+import { createExpense } from "../teilewerk/src/lib/records";
+import { all as twAll } from "../teilewerk/src/lib/db";
+import { buildBackup } from "../teilewerk/src/lib/backup";
 import { loadAll } from "../src/lib/load";
 import { resetForTests } from "../src/lib/db";
 import { resetForTests as resetTeilewerk } from "../teilewerk/src/lib/db";
@@ -52,58 +55,110 @@ beforeEach(async () => {
 });
 
 describe("Abgleich entscheiden", () => {
-  const never = { rev: null, sig: null };
-  it("lädt hoch, holt oder fragt", () => {
-    expect(decide({ sig: "x", empty: true }, never, null)).toBe("none");
-    expect(decide({ sig: "x", empty: false }, never, null)).toBe("upload");
-    expect(decide({ sig: "x", empty: true }, never, "r1")).toBe("download");
-    expect(decide({ sig: "x", empty: false }, never, "r1")).toBe("conflict");
-    expect(decide({ sig: "x", empty: false }, { rev: "r1", sig: "x" }, "r1")).toBe("none");
-    expect(decide({ sig: "y", empty: false }, { rev: "r1", sig: "x" }, "r1")).toBe("upload");
-    expect(decide({ sig: "x", empty: false }, { rev: "r1", sig: "x" }, "r2")).toBe("download");
-    expect(decide({ sig: "y", empty: false }, { rev: "r1", sig: "x" }, "r2")).toBe("conflict");
+  it("entscheidet je Teil: hochladen, holen oder fragen", () => {
+    const x = { sig: "x", empty: false };
+    expect(decidePart(x, "x", "r", "r")).toBe("none");
+    expect(decidePart({ sig: "y", empty: false }, "x", "r", "r")).toBe("upload");
+    expect(decidePart(x, "x", "r", "s")).toBe("download");
+    expect(decidePart({ sig: "y", empty: false }, "x", "r", "s")).toBe("conflict");
+    expect(decidePart({ sig: "x", empty: true }, null, null, "s")).toBe("download");
+    expect(decidePart(x, null, null, "s")).toBe("conflict");
+    // Datei ohne Angaben (von Hand abgelegt): gilt als geändert
+    expect(decidePart(x, "x", "r", null)).toBe("download");
   });
 });
 
-describe("Abgleich über Dropbox", () => {
-  it("bringt die Daten vom Handy auf den PC und Änderungen wieder zurück", async () => {
-    // Handy
-    await saveAccount({ name: "Sparkasse", bank: "sparkasse", kind: "giro", balance_cents: 1000, goal_cents: null });
-    await syncNow();
-    expect(files.has("/budgetwerk.json")).toBe(true);
-    const handyState = mem.get("bw_sync_state")!;
+const exp = (supplier: string) => createExpense({ date: "2026-12-01", category: "verbrauch", supplier, description: "", amount: "5", note: "" }, []);
+const accounts = async () => (await loadAll()).accounts.map((a) => a.name).sort();
+const suppliers = async () => (await twAll<{ supplier: string }>("expenses")).map((e) => e.supplier).sort();
 
-    // PC, leer: holt alles still
-    await newDevice();
+describe("Abgleich über Dropbox mit einer Datei", () => {
+  it("legt nur eine Datei an und bringt beide Teile auf das andere Gerät", async () => {
+    await saveAccount({ name: "Sparkasse", bank: "sparkasse", kind: "giro", balance_cents: 1000, goal_cents: null });
+    await exp("OBI");
     await syncNow();
-    expect((await loadAll()).accounts.map((a) => a.name)).toEqual(["Sparkasse"]);
+    expect([...files.keys()]).toEqual([SYNC_PATH]);
+    await newDevice(); // PC, leer: holt alles still
+    await syncNow();
+    expect(await accounts()).toEqual(["Sparkasse"]);
+    expect(await suppliers()).toEqual(["OBI"]);
     expect(getSyncStatus().conflicts).toEqual([]);
 
-    // PC ändert etwas → wird hochgeladen
+    // PC ändert etwas → eine neue Fassung der einen Datei
     await saveAccount({ name: "Revolut", bank: "revolut", kind: "giro", balance_cents: 0, goal_cents: null });
-    const before = files.get("/budgetwerk.json")!.rev;
+    const before = files.get(SYNC_PATH)!.rev;
     await syncNow();
-    expect(files.get("/budgetwerk.json")!.rev).not.toBe(before);
-
-    // Zurück aufs Handy (dessen Daten und Merkzettel): holt die Änderung still
-    await resetForTests();
-    mem.set("bw_sync_state", handyState);
-    await saveAccount({ name: "Sparkasse", bank: "sparkasse", kind: "giro", balance_cents: 1000, goal_cents: null });
-    // Handy-Stand passt nicht mehr exakt zum Merkzettel (neue IDs/Zeitstempel) → beide geändert → Frage
-    await syncNow();
-    expect(getSyncStatus().conflicts).toContain("budgetwerk");
-    await resolveConflict("remote");
-    expect((await loadAll()).accounts.map((a) => a.name).sort()).toEqual(["Revolut", "Sparkasse"]);
-    expect(getSyncStatus().conflicts).toEqual([]);
+    expect(files.get(SYNC_PATH)!.rev).not.toBe(before);
+    expect(files.size).toBe(1);
   });
 
-  it("fragt beim Verbinden, wenn beide Geräte schon Daten haben", async () => {
+  it("fragt, wenn derselbe Teil auf beiden Geräten geändert wurde, und übernimmt auf Wunsch Dropbox", async () => {
     await saveAccount({ name: "A", bank: "sparkasse", kind: "giro", balance_cents: 0, goal_cents: null });
     await syncNow();
     await newDevice();
     await saveAccount({ name: "B", bank: "sparkasse", kind: "giro", balance_cents: 0, goal_cents: null });
     await syncNow();
     expect(getSyncStatus().conflicts).toEqual(["budgetwerk"]);
-    expect((await loadAll()).accounts.map((a) => a.name)).toEqual(["B"]);
+    expect(await accounts()).toEqual(["B"]);
+    await resolveConflict("remote");
+    expect(await accounts()).toEqual(["A"]);
+    expect(getSyncStatus().conflicts).toEqual([]);
+  });
+
+  it("übernimmt Teilewerk aus Dropbox und lädt eigene Budgetwerk-Änderungen danach mit hoch", async () => {
+    // Gerät 1 legt Stand ab
+    await saveAccount({ name: "A", bank: "sparkasse", kind: "giro", balance_cents: 0, goal_cents: null });
+    await syncNow();
+    const dev1 = mem.get("bw_sync_state")!;
+    // Gerät 2 holt, ergänzt Teilewerk, lädt hoch
+    await newDevice();
+    await syncNow();
+    await exp("Action");
+    await syncNow();
+    const fileAfterDev2 = files.get(SYNC_PATH)!;
+    // Gerät 1 (gleiche Daten wie vorher: A) ändert Budgetwerk
+    await newDevice();
+    await saveAccount({ name: "A", bank: "sparkasse", kind: "giro", balance_cents: 0, goal_cents: null });
+    // Merkzettel von Gerät 1, aber eigene Budgetwerk-Signatur passt nach Neuanlage nicht mehr → gilt als geändert
+    mem.set("bw_sync_state", dev1);
+    await syncNow();
+    // Budgetwerk: beide Seiten? Dropbox-Budgetwerk ist unverändert (gleiche Signatur wie bei Gerät 1) → kein Konflikt
+    expect(getSyncStatus().conflicts).toEqual([]);
+    expect(await suppliers()).toEqual(["Action"]);
+    expect(files.get(SYNC_PATH)!.rev).not.toBe(fileAfterDev2.rev); // eigene Änderung mit hochgeladen
+  });
+
+  it("steigt von den zwei alten Dateien um, ohne etwas vom anderen Gerät zu verlieren", async () => {
+    // Altes Gerät hat zwei Dateien abgelegt; dieses Gerät kannte den Stand von vorher
+    await exp("Altgerät");
+    const tw = await buildBackup();
+    files.set("/teilewerk.zip", { data: await tw.file.arrayBuffer(), rev: "old2" });
+    await newDevice();
+    mem.set("bw_sync_state", JSON.stringify({ parts: { budgetwerk: { rev: null, sig: null }, teilewerk: { rev: "old1", sig: null } }, lastAt: null }));
+    await syncNow();
+    expect(await suppliers()).toEqual(["Altgerät"]);
+    expect(files.has(SYNC_PATH)).toBe(true);
+    expect(JSON.parse(mem.get("bw_sync_state")!).parts).toBeUndefined();
+  });
+
+  it("übernimmt eine von Hand in Dropbox gelegte Datei, wenn sich hier nichts geändert hat", async () => {
+    await saveAccount({ name: "A", bank: "sparkasse", kind: "giro", balance_cents: 0, goal_cents: null });
+    await syncNow();
+    const mine = mem.get("bw_sync_state")!;
+    // Anderswo gebaute Datei mit zusätzlicher Ausgabe (ohne sync.json, wie eine normale Sicherung)
+    await exp("Amazon");
+    const { buildFullBackup } = await import("../src/lib/fullbackup");
+    const f = await buildFullBackup();
+    await newDevice();
+    await saveAccount({ name: "A", bank: "sparkasse", kind: "giro", balance_cents: 0, goal_cents: null });
+    files.set(SYNC_PATH, { data: await f.file.arrayBuffer(), rev: "hand" });
+    // Merkzettel so, als hätte dieses Gerät genau seinen jetzigen Stand abgeglichen
+    const st = JSON.parse(mine);
+    const { localInfo } = await import("../src/lib/sync");
+    st.local = { budgetwerk: (await localInfo("budgetwerk")).sig, teilewerk: (await localInfo("teilewerk")).sig };
+    mem.set("bw_sync_state", JSON.stringify(st));
+    await syncNow();
+    expect(getSyncStatus().conflicts).toEqual([]);
+    expect(await suppliers()).toEqual(["Amazon"]);
   });
 });

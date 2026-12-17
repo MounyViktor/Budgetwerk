@@ -47,7 +47,7 @@ export function SyncCard() {
         <>
           <p className="muted">
             {s.busy ? "Gleiche ab …" : s.lastAt ? `Mit Dropbox verbunden · zuletzt abgeglichen ${time(s.lastAt)}` : "Mit Dropbox verbunden."}
-            {" "}Änderungen gehen automatisch an das andere Gerät, sobald es online ist.
+            {" "}Budgetwerk und Teilewerk liegen zusammen in einer Datei (budgetwerk-teilewerk.zip). Änderungen gehen automatisch an das andere Gerät, sobald es online ist.
           </p>
           {s.error && <div className="notice warn">{s.error}</div>}
           {s.conflicts.length > 0 && (
