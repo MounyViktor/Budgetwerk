@@ -12,6 +12,7 @@ const NAV = [
   { to: "/teile", label: "Lager", match: (r: string) => r.startsWith("/teile") },
   { to: "/verkaeufe", label: "Verkäufe", match: (r: string) => r.startsWith("/verkaeufe") },
   { to: "/rechnungen", label: "Rechnungen", match: (r: string) => r.startsWith("/rechnungen") },
+  { to: "/info", label: "Info", match: (r: string) => r.startsWith("/info") },
   { to: "/mehr", label: "Mehr", match: (r: string) => ["/mehr", "/einstellungen", "/vorlagen", "/vertraege", "/ausgaben", "/archiv"].some((p) => r.startsWith(p)) },
 ];
 
