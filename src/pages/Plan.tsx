@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PlanForm, SpendForm, useSaveNow } from "../components/Forms";
-import { budgetMonthOf, cardDue, groupSums, isCardItem, monthSummary, periodOf } from "../lib/budget";
+import { cardDue, unplannedBookings, groupSums, isCardItem, monthSummary, periodOf } from "../lib/budget";
 import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { copyPlan, deleteBooking, deletePlanItem, saveGroupName, settleCard, undoSaving } from "../lib/store";
@@ -33,11 +33,8 @@ export function PlanPage() {
   const cards = accounts.filter((a) => a.kind === "kredit");
   /** Was zu einem Posten per Kreditkarte bezahlt wurde */
   const viaCard = (id: number) => bookings.filter((b) => b.plan_id === id && b.kind === "plan" && acc(b.account_id)?.kind === "kredit").reduce((a, b) => a - b.amount_cents, 0);
-  // Ungeplante Ausgaben dieses Monats: Auszahlungen ohne Planposten. Per Karte zählt erst im Folgemonat.
-  const unplannedAll = bookings.filter((b) => b.kind === "auszahlung" && b.amount_cents < 0 && budgetMonthOf(b.date, payday) === month)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-  const unplannedAcc = unplannedAll.filter((b) => acc(b.account_id)?.kind !== "kredit");
-  const unplannedCard = unplannedAll.filter((b) => acc(b.account_id)?.kind === "kredit");
+  // Ungeplante Ausgaben dieses Monats, wie in der Gehaltsrechnung: ohne Kreditkarte und ohne Kartenausgleich
+  const unplannedAcc = unplannedBookings(bookings, accounts, month, payday);
   const usedEmojis = [...new Set(plan.filter((p) => p.type === "ausgabe").map((p) => p.emoji))];
   const shift = (n: number) => { setDir(n > 0 ? "r" : "l"); setMonth(addMonths(month, n)); };
 
@@ -129,21 +126,13 @@ export function PlanPage() {
         </div>
       )}
 
-      {unplannedAll.length > 0 && (
+      {unplannedAcc.length > 0 && (
         <>
           <div className="spread" style={{ marginTop: 18 }}><h2>Ungeplante Ausgaben</h2><b className="neg">{euro(s.unplanned)}</b></div>
           <div className="card list compactlist">
             {unplannedAcc.map((b) => <UnplannedRow key={b.id} b={b} account={acc(b.account_id)} />)}
-            {unplannedCard.length > 0 && (
-              <>
-                <div className="muted small" style={{ padding: "10px 0 4px" }}>
-                  💳 Per Kreditkarte, zählt erst im Folgemonat: {euro(unplannedCard.reduce((a, b) => a - b.amount_cents, 0))}
-                </div>
-                {unplannedCard.map((b) => <UnplannedRow key={b.id} b={b} account={acc(b.account_id)} />)}
-              </>
-            )}
           </div>
-          <p className="hint">Ausgaben ohne Planposten, z. B. aus dem Kontoauszug. Soll etwas regelmäßig mit eingeplant werden, leg dafür einen Posten an.</p>
+          <p className="hint">Ausgaben ohne Planposten, z. B. aus dem Kontoauszug. Kreditkarten-Ausgaben und der Ausgleich der Karte stehen hier nicht: Die Karte zählt erst im Folgemonat.</p>
         </>
       )}
 
@@ -307,7 +296,7 @@ function UnplannedRow({ b, account }: { b: Booking; account?: { name: string; ba
   return (
     <div className="citem">
       <div className="crow">
-        <span className="cemoji">{account?.kind === "kredit" ? "💳" : "💸"}</span>
+        <span className="cemoji">💸</span>
         <span className="grow">
           <span className="cname">{b.note || "Ausgabe"}</span>
           <span className="muted small block">{dateLabel(b.date)}{account && <> · {account.name}</>}</span>

@@ -145,10 +145,13 @@ describe("Kreditkarte geplant", () => {
       bk(4, 2, "2026-12-06", -7800, "auszahlung"), // ungeplant per Karte: steckt im Kartenminus
       bk(5, 2, "2026-12-01", -2200, "fix"),
       bk(6, 1, "2026-11-20", -99999, "auszahlung"), // Vormonat
+      { ...bk(7, 1, "2026-11-27", -68200, "auszahlung"), note: "Kreditkarte" }, // Ausgleich der Karte: keine Ausgabe
     ];
     const s = monthSummary(r, [], bookings, "2026-12", accounts, 26);
     // Kartenzahlungen dieses Monats (78 € + Abo) zählen erst im Januar
     expect([s.unplanned, s.extraIncome, s.cardCarry]).toEqual([4500, 1841, 0]);
+    expect(s.details.unplanned.map((d) => d.cents)).toEqual([4500]);
+    expect(s.details.fix.map((d) => d.label)).toEqual(["Abo"]);
     expect(s.rest).toBe(200000 + 1841 - 2200 - 4500);
     // Januar: Minus vom Monatsanfang 100 € minus das Abo, das schon im Dezember bei den Fixkosten zählte
     expect(monthSummary(r, [], bookings, "2027-01", accounts, 26).cardCarry).toBe(10000 - 2200);
