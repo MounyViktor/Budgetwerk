@@ -5,8 +5,8 @@ import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { copyPlan, deleteBooking, deletePlanItem, saveGroupName, settleCard, undoSaving } from "../lib/store";
 import type { Booking, PlanItem } from "../lib/types";
-import { Bar, BankLogo, Empty, Link, Money, Sheet, useAction, useData, useSheetClose } from "../ui";
-import { COLORS } from "./Home";
+import { Bar, BankLogo, Empty, Link, Sheet, useAction, useData, useSheetClose } from "../ui";
+import { SalaryFlow } from "../components/SalaryFlow";
 
 type SheetState = { kind: "form"; type: PlanItem["type"]; item?: PlanItem } | { kind: "spend"; item: PlanItem } | { kind: "group"; emoji: string; name: string } | null;
 
@@ -24,7 +24,6 @@ export function PlanPage() {
   const period = periodOf(month, payday);
   const s = monthSummary(recurring, plan, bookings, month, accounts);
   const prevLabel = monthLabel(addMonths(month, -1)).split(" ")[0];
-  const nextLabel = monthLabel(addMonths(month, 1)).split(" ")[0];
   const carryItems = plan.filter((p) => p.month === addMonths(month, -1) && isCardItem(p, accounts));
   const items = plan.filter((p) => p.month === month);
   const saves = items.filter((p) => p.type === "sparen");
@@ -52,24 +51,9 @@ export function PlanPage() {
       </div>
 
       <div className="card planhero" key={`hero-${month}`}>
-        <div className="spread">
-          <div><div className="muted small">Frei verfügbar{s.fixedYearlyShare > 0 ? "*" : ""}</div><div className="stat"><Money cents={s.free} /></div></div>
-          <div className="right"><div className="muted small">Noch unverplant</div><div className={`stat ${s.rest < 0 ? "neg" : "pos"}`}><Money cents={s.rest} /></div></div>
-        </div>
-        <div className="stack" aria-hidden="true">
-          <span style={{ flex: Math.max(0, s.plannedSpend), background: COLORS.spend }} />
-          <span style={{ flex: Math.max(0, s.plannedSave), background: COLORS.save }} />
-          <span style={{ flex: Math.max(0, s.cardCarry), background: COLORS.card }} />
-          <span style={{ flex: Math.max(0, s.rest), background: "rgba(6,20,50,.12)" }} />
-        </div>
-        <div className="row legend-inline small">
-          <span><i style={{ background: COLORS.spend }} />Ausgaben {euro(s.plannedSpend)}</span>
-          <span><i style={{ background: COLORS.save }} />Sparen {euro(s.plannedSave)}</span>
-          {s.cardCarry > 0 && <span><i style={{ background: COLORS.card }} />Kreditkarte aus {prevLabel} {euro(s.cardCarry)}</span>}
-        </div>
-        {s.cardDeferred > 0 && <p className="hint">💳 {euro(s.cardDeferred)} per Kreditkarte geplant – zählt erst im {nextLabel}.</p>}
-        {s.fixedYearlyShare > 0 && <p className="hint">* nach {euro(s.fixedYearlyShare)} Rücklage für jährliche Fixkosten</p>}
-        {s.free <= 0 && <p className="hint">Trag unter <Link to="/fix">Fix</Link> dein Gehalt und deine Fixkosten ein, dann siehst du hier, wie viel frei ist.</p>}
+        <h3 className="cardtitle">Vom Gehalt</h3>
+        <SalaryFlow s={s} prevLabel={prevLabel} />
+        {s.income <= 0 && <p className="hint">Trag unter <Link to="/fix">Gehalt & Fixkosten</Link> dein Gehalt und deine Fixkosten ein, dann siehst du hier, was übrig bleibt.</p>}
         {s.rest < 0 && <p className="hint err">Überplant um {euro(-s.rest)}.</p>}
       </div>
 
@@ -84,6 +68,8 @@ export function PlanPage() {
         </div>
       )}
 
+<div className="cols">
+      <section>
       <div className="spread"><h2>Ausgaben</h2><button className="small onbgbtn" onClick={() => setSheet({ kind: "form", type: "ausgabe" })}>＋ Posten</button></div>
       {s.cardCarry > 0 && (
         <div className="card planitem carry">
@@ -93,7 +79,7 @@ export function PlanPage() {
               <span className="muted small">{carryItems.map((p) => `${p.emoji} ${p.name}`).join(", ")}</span></span>
             <b>{euro(s.cardCarry)}</b>
           </div>
-          <p className="hint" style={{ marginBottom: 0 }}>Im {prevLabel} per Karte geplant, wird diesen Monat ausgeglichen. Den Ausgleich buchst du unten bei „Kreditkarten“.</p>
+          <p className="hint" style={{ marginBottom: 0 }}>Im {prevLabel} per Karte bezahlt, geht diesen Monat vom Konto ab. Den Ausgleich buchst du bei „Kreditkarten“.</p>
         </div>
       )}
       {!spends.length && items.length > 0 && <Empty icon="🛒" title="Keine Ausgaben geplant">Lebensmittel, Tanken, Freizeit …</Empty>}
@@ -123,7 +109,7 @@ export function PlanPage() {
                       {left >= 0 ? `Noch ${euro(left)} übrig` : `${euro(-left)} drüber`}
                       {from && <> · <BankLogo id={from.bank} size={16} /> {from.name}</>}
                     </div>
-                    {cc ? <div className="small cardnote">💳 Kreditkarte · zählt im {nextLabel}</div>
+                    {cc ? <div className="small cardnote">💳 per Kreditkarte</div>
                       : card > 0 && <div className="small cardnote">💳 {euro(card)} per Kreditkarte bezahlt</div>}
                     <PlanSpends list={bookings.filter((b) => b.plan_id === p.id && b.kind === "plan")} accName={(id) => acc(id)?.name ?? "–"}
                       busy={busy} onUndo={(b) => {
@@ -138,6 +124,8 @@ export function PlanPage() {
         </div>
       )}
 
+</section>
+      <section>
       {cards.length > 0 && (
         <>
           <h2>Kreditkarten</h2>
@@ -213,6 +201,9 @@ export function PlanPage() {
         );
       })}
 
+
+</section>
+      </div>
 
       <Sheet open={sheet?.kind === "group"} onClose={() => setSheet(null)} title={sheet?.kind === "group" ? `Gruppe ${sheet.emoji}` : ""}>
         {sheet?.kind === "group" && <GroupForm emoji={sheet.emoji} name={sheet.name} />}

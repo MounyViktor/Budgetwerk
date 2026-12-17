@@ -122,4 +122,21 @@ describe("Kreditkarte geplant", () => {
     const jan = monthSummary(r, plan, [], "2027-01", accounts);
     expect([jan.cardCarry, jan.rest]).toEqual([30000, 170000]);
   });
+  it("Gehaltsrechnung: Einnahmen − Fixkosten − Sparen − Kreditkarte Vormonat − Ausgaben vom Konto", () => {
+    const accounts = [acc(1, "giro", 100000), acc(2, "kredit", 0, { settle_account_id: 1 })];
+    const r = [
+      { id: 1, type: "einnahme" as const, name: "G", amount_cents: 300000, account_id: 1, day: 1, category: "", active: true },
+      { id: 2, type: "fix" as const, name: "Miete", amount_cents: 100000, account_id: 1, day: 1, category: "", active: true },
+    ];
+    const save: PlanItem = { id: 9, month: "2027-01", type: "sparen", name: "S", emoji: "🐷", amount_cents: 40000, account_id: 1, target_account_id: null, done: false };
+    // Dezember per Karte 30.000 geplant, aber 35.000 ausgegeben → im Januar zählen 35.000
+    const plan = [it2(1, "2026-12", 30000, 2), it2(2, "2027-01", 20000, 1), it2(3, "2027-01", 15000, 2), save];
+    const bookings = [
+      { id: 1, account_id: 2, date: "2026-12-10", amount_cents: -35000, note: "", kind: "plan" as const, plan_id: 1 },
+      { id: 2, account_id: 1, date: "2027-01-10", amount_cents: -25000, note: "", kind: "plan" as const, plan_id: 2 },
+    ];
+    const jan = monthSummary(r, plan, bookings, "2027-01", accounts);
+    expect([jan.income, jan.fixed, jan.plannedSave, jan.cardCarry, jan.plannedSpend]).toEqual([300000, 100000, 40000, 35000, 25000]);
+    expect(jan.rest).toBe(300000 - 100000 - 40000 - 35000 - 25000);
+  });
 });

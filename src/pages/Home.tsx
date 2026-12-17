@@ -2,10 +2,12 @@ import { useState } from "react";
 import { BankCard } from "../components/BankCard";
 import { AccountForm } from "../components/Forms";
 import { monthSummary, netWorth, outlook, periodOf, ratio, totalsByKind } from "../lib/budget";
-import { dateLabel, euro, monthLabel } from "../lib/format";
+import { addMonths, dateLabel, euro, monthLabel } from "../lib/format";
+import { SalaryFlow, salaryParts } from "../components/SalaryFlow";
 import { loadAll } from "../lib/load";
 import { loadDemo } from "../lib/store";
-import { Bar, Donut, Link, Money, Sheet, useAction, useData } from "../ui";
+import { Bar, Donut, Link, Money, Sheet, useAction, useData, useWide } from "../ui";
+import { Dashboard } from "./Dashboard";
 import { TodayCard } from "./Tasks";
 
 export const COLORS = { fix: "#FF6B8B", spend: "#8C6CFF", save: "#3EF0B1", free: "#FFC857", card: "#4AA8FF" };
@@ -14,12 +16,14 @@ const MODE_KEY = "budgetwerk:donut";
 const readMode = (): "gehalt" | "gesamt" => { try { return localStorage.getItem(MODE_KEY) === "gehalt" ? "gehalt" : "gesamt"; } catch { return "gesamt"; } };
 
 export function Home() {
+  const wide = useWide();
   const data = useData(loadAll);
   const [newAcc, setNewAcc] = useState(false);
   const [mode, setModeState] = useState(readMode);
   const setMode = (m: "gehalt" | "gesamt") => { setModeState(m); try { localStorage.setItem(MODE_KEY, m); } catch { /* egal */ } };
   const { busy, run } = useAction();
   if (!data) return null;
+  if (wide && data.accounts.length) return <Dashboard />;
   const { accounts, recurring, plan, bookings, month, payday } = data;
   const period = periodOf(month, payday);
   const s = monthSummary(recurring, plan, bookings, month, accounts);
@@ -54,14 +58,7 @@ export function Home() {
     { label: "Kreditkarten offen", value: o.cardDue, color: COLORS.card },
     { label: "Übrig", value: Math.max(0, o.free), color: COLORS.free },
   ];
-  const parts = [
-    { label: "Fixkosten", value: s.fixed, color: COLORS.fix },
-    { label: "Ausgaben geplant", value: s.plannedSpend, color: COLORS.spend },
-    { label: "Sparen", value: s.plannedSave, color: COLORS.save },
-    ...(s.cardCarry > 0 ? [{ label: "Kreditkarte aus Vormonat", value: s.cardCarry, color: COLORS.card }] : []),
-    { label: "Noch frei", value: Math.max(0, s.rest), color: COLORS.free },
-  ];
-
+  const parts = [...salaryParts(s), { key: "free", label: "Übrig", value: Math.max(0, s.rest), color: COLORS.free }];
   return (
     <div className="stagger">
       <div className="hero">
@@ -105,20 +102,16 @@ export function Home() {
         ) : (
           <div className="monthbody" key="gehalt">
             <Donut parts={parts}>
-              <small>Noch frei</small>
+              <small>Übrig</small>
               <strong className={s.rest < 0 ? "neg" : ""}><Money cents={s.rest} /></strong>
             </Donut>
-            <ul className="legend">
-              <li><i style={{ background: "transparent", border: "2px solid currentColor" }} />Einnahmen <b>{euro(s.income)}</b></li>
-              {parts.map((p) => <li key={p.label}><i style={{ background: p.color }} />{p.label} <b>{euro(p.value)}</b></li>)}
-              {s.cardDeferred > 0 && <li className="info"><i style={{ background: "transparent", border: `2px dashed ${COLORS.card}` }} />Per Karte, zählt nächsten Monat <b>{euro(s.cardDeferred)}</b></li>}
-            </ul>
+            <SalaryFlow s={s} prevLabel={monthLabel(addMonths(month, -1)).split(" ")[0]} />
           </div>
         )}
         <Link to="/planen" className="btn secondary small wide" style={{ marginTop: 12 }}>Zum Plan ›</Link>
       </div>
       {mode === "gesamt" && o.free < 0 && <div className="notice warn">Nach allem Geplanten fehlen {euro(-o.free)} auf deinen Konten.</div>}
-      {mode === "gehalt" && s.rest < 0 && <div className="notice warn">Du hast {euro(-s.rest)} mehr verplant, als frei ist.</div>}
+      {mode === "gehalt" && s.rest < 0 && <div className="notice warn">Vom Gehalt fehlen {euro(-s.rest)} – es ist mehr verplant, als reinkommt.</div>}
 
       <div className="stats">
         <Link to="/konten" className="card plain"><div className="muted">Girokonten</div><div className="stat"><Money cents={kinds.giro} /></div></Link>
@@ -160,7 +153,7 @@ export function QuickLinks() {
     { to: "/konten", label: "Konten", icon: "🏦" },
     { to: "/bargeld", label: "Bargeld", icon: <img src="./banks/bargeld.png" alt="" /> },
     { to: "/fix", label: "Fixkosten", icon: "🔁" },
-    { to: "/teilewerk", label: "Teilewerk", icon: <img src="./teilewerk-logo.png" alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> },
+    { to: "/mehr", label: "Sicherung", icon: "💾" },
   ];
   return (
     <div className="quicklinks">

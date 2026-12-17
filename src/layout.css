@@ -1,0 +1,147 @@
+/* Aufteilung Handy / PC. Handy: Reiter unten, eine Spalte. PC (ab 1024 px): Leiste oben, Raster wie ein Dashboard. */
+
+/* ===== Gehaltsrechnung (überall) ===== */
+.cardtitle { margin: 0 0 10px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.salaryflow { font-variant-numeric: tabular-nums; }
+.sfrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; font-size: 15px; }
+.sfrow > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.sfrow i { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
+.sfrow b { font-weight: 600; white-space: nowrap; }
+.sfrow.income { font-weight: 600; }
+.sfrow.income > span { padding-left: 18px; }
+.sfrow.sub { font-size: 12.5px; color: var(--muted); padding: 0 0 2px 18px; }
+.sfrow.total { border-top: 1px solid #2E2E2E; margin-top: 6px; padding-top: 10px; font-size: 18px; font-weight: 700; }
+.sfrow.total b { font-size: 22px; font-weight: 700; }
+.sfbar { display: flex; height: 8px; border-radius: 9px; overflow: hidden; background: #2A2A2A; margin: 10px 0 2px; gap: 2px; }
+.sfbar span { min-width: 0; transition: flex .8s var(--ease); }
+.salaryflow.compact .sfrow { font-size: 14px; padding: 3px 0; }
+.salaryflow.compact .sfrow.total b { font-size: 20px; }
+.monthcard .monthbody .salaryflow { flex: 1 1 220px; min-width: 0; }
+.planhero .salaryflow .sfrow.total b { font-size: 26px; }
+
+/* Leiste oben gibt es nur am PC */
+.topbar { display: none; }
+
+/* Handy: fünf Reiter unten */
+.tabs a { font-size: 10.5px; }
+.tabs a .ico { width: 21px; height: 21px; }
+
+/* Teilewerk-Kopf: Logo schwarz-weiß */
+.twnav-logo { object-fit: cover; }
+.werklogo { width: 26px; height: 26px; border-radius: 50%; background: #FFF; }
+
+/* Zeilen in Karten */
+a.accrow.plain, .accrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #262626; font-size: 14.5px; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
+.accrow:last-of-type { border-bottom: 0; }
+.accrow.total { font-weight: 600; }
+.accrow b { white-space: nowrap; font-weight: 600; }
+a.accrow:hover { background: #222; margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 8px; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.card .more { display: inline-block; margin-top: 10px; color: var(--mint); text-decoration: none; font-weight: 600; }
+
+/* ===== PC ===== */
+@media (min-width: 1024px) {
+  .tabs { display: none; }
+  .topbar { display: block; position: sticky; top: 0; z-index: 30; background: #1C1C1C; border-bottom: 1px solid #262626; }
+  .topbar-in { max-width: 1320px; margin: 0 auto; padding: 0 28px; height: 58px; display: flex; align-items: center; gap: 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #FFF; font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: -.02em; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; border-radius: 9px; }
+  .topbar nav { display: flex; gap: 4px; flex: 1 1 auto; }
+  .topbar nav a { padding: 8px 14px; border-radius: 999px; color: #B3B3B3; text-decoration: none; font-size: 14.5px; font-weight: 500; transition: background .15s, color .15s; }
+  .topbar nav a:hover { color: #FFF; background: #2A2A2A; }
+  .topbar nav a.on { background: #FFF; color: #121212; font-weight: 700; }
+  .topbtn { padding: 8px 14px; border-radius: 999px; border: 1px solid #3A3A3A; color: #E0E0E0; text-decoration: none; font-size: 14px; }
+  .topbtn:hover { border-color: #FFF; color: #FFF; }
+
+  main { max-width: 1320px; padding: 24px 28px 48px; }
+  main:not(.in-home):not(.in-tw) .page { max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 44px; margin: 8px 0 20px; }
+  h1.worth { font-size: 40px; margin: 0; }
+  h2 { font-size: 22px; }
+  .notice { max-width: none; }
+
+  /* Zwei Spalten auf Planen, Fixkosten */
+  .cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .cols > section > :first-child, .cols > section > .spread:first-child h2 { margin-top: 0; }
+  .planhero, .page .flow { max-width: none; }
+  .plantabs, .monthnav { max-width: 520px; }
+
+  /* Fenster in der Mitte statt von unten */
+  .sheet-wrap { align-items: center; }
+  .sheet { border-radius: 24px; max-height: 88vh; padding-bottom: 22px; animation: pop .25s var(--ease) both; }
+  .sheet-wrap.closing .sheet { animation: fadeOut .18s both; }
+  .sheet .grip { display: none; }
+
+  /* Konten: Karten nebeneinander statt Karussell */
+  .carousel { flex-wrap: wrap; overflow: visible; margin: 0 0 14px; padding: 6px 0 14px; }
+  .slide { flex: 0 0 calc((100% - 36px) / 4); max-width: none; }
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stats > :last-child:nth-child(odd) { grid-column: auto; }
+  .quicklinks { grid-template-columns: repeat(4, 160px); }
+
+  /* Hover statt Tippen */
+  .card.plain:hover, .ql:hover { border-color: #3A3A3A; }
+  button:hover:not(:disabled), .btn:hover { filter: brightness(1.08); }
+
+  /* Startseite als Dashboard */
+  .dashhead { display: flex; justify-content: space-between; align-items: flex-end; margin: 4px 0 20px; }
+  .dashhead .row { gap: 10px; }
+  .dashgrid { display: grid; gap: 18px; grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "todo acc chart chart" "todo salary kpi kpi"; align-items: stretch; }
+  .dashgrid > .card, .dashgrid2 > .card { margin: 0; padding: 18px 20px; }
+  .d-todo { grid-area: todo; }
+  .d-acc { grid-area: acc; }
+  .d-chart { grid-area: chart; }
+  .d-salary { grid-area: salary; }
+  .d-right { grid-area: kpi; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .d-spend { margin: 0; padding: 18px 20px; flex: 1 1 auto; }
+  .spendgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 22px; }
+  a.spenditem.plain { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; min-width: 0; }
+  .spenditem .cemoji { width: 28px; height: 28px; font-size: 15px; background: #2A2A2A; margin-right: 8px; }
+  .spenditem .cbar { margin-top: 2px; }
+  .d-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  a.kpi.plain, .kpi { margin: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; }
+  .kpi b { font-family: var(--display); font-size: 28px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .dashgrid2 { display: grid; gap: 18px; grid-template-columns: 1.2fr 1.2fr 1fr; margin-top: 18px; align-items: start; }
+  .dashgrid2 .monthbody { display: flex; gap: 22px; align-items: center; }
+  .dashgrid2 .legend { margin: 0; padding: 0; list-style: none; flex: 1 1 auto; font-size: 14px; }
+  .dashgrid2 .legend li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+  .todogroup { padding: 10px 0; border-top: 1px solid #262626; }
+  .todogroup:first-of-type { border-top: 0; padding-top: 0; }
+  .todohead { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  a.todo.plain, .todo { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 14.5px; color: inherit; text-decoration: none; }
+  .todo:hover { color: #FFF; }
+  .todoico { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: 0 0 auto; }
+  .todo.ok .todoico { border: 1.5px solid var(--mint); color: var(--mint); }
+  .todo.open .todoico { border: 1.5px solid var(--neg); color: var(--neg); }
+  .todo.open { color: #FFD0D8; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .chart .axis { fill: #7A7A7A; font-size: 11px; font-family: "Archivo Variable", system-ui, sans-serif; }
+  .legend-inline i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+
+  /* Teilewerk am PC: Unter-Leiste unter der Hauptleiste, breitere Raster */
+  main.in-tw { padding-top: 0; }
+  .twnav { top: 58px; margin: 0 0 18px; padding: 12px 0; border-radius: 0; background: rgba(18, 18, 18, .96); }
+  .twnav-items a { font-size: 14.5px; padding: 8px 16px; }
+  .twnav-items a:hover:not(.on) { background: #333; color: #FFF; }
+  .tw .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tw .partgrid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .tw form, .tw .narrow { max-width: 900px; }
+  .tw .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tw .actions > * { flex: 0 0 auto; width: auto; }
+}
+
+@media (min-width: 1024px) and (max-width: 1240px) {
+  .dashgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "todo acc salary" "chart chart kpi"; }
+  .d-kpi { grid-template-columns: 1fr; gap: 10px; }
+  a.kpi.plain { flex-direction: row; justify-content: space-between; align-items: baseline; padding: 12px 16px; }
+  .kpi b { font-size: 22px; }
+  .spendgrid { grid-template-columns: 1fr; }
+  .spenditem:nth-child(n+5) { display: none !important; }
+  .d-chart { align-self: start; }
+  .dashgrid2 { grid-template-columns: 1fr 1fr; }
+  .dashgrid2 .werkcard { grid-column: 1 / -1; }
+  .slide { flex-basis: calc((100% - 24px) / 3); }
+}
+
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } }

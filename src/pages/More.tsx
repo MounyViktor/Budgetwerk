@@ -1,7 +1,7 @@
-import { today } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { isInstalled, isIos, saveFile } from "../lib/device";
-import { exportBackup, importBackup, loadDemo, wipeAll } from "../lib/store";
+import { loadDemo, wipeAll } from "../lib/store";
+import { buildFullBackup, restoreFullBackup } from "../lib/fullbackup";
 import { BANKS } from "../lib/banks";
 import { BankLogo, useAction } from "../ui";
 import { useState } from "react";
@@ -14,7 +14,6 @@ export function More() {
       <h1>Mehr</h1>
 
       <div className="card list menu">
-        <a href="#/teilewerk" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./teilewerk-logo.png" alt="" /><span><strong>Teilewerk</strong><br /><span className="muted small">Lager, Verkäufe, Rechnungen</span></span></span><span className="chev">›</span></a>
         <a href="#/konten" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🏦</span><span><strong>Konten</strong><br /><span className="muted small">Kontostände, Buchungen, Umbuchen</span></span></span><span className="chev">›</span></a>
         <a href="#/bargeld" className="listrow menurow"><span className="row nowrap"><img className="menuicon" src="./banks/bargeld.png" alt="" /><span><strong>Bargeld</strong><br /><span className="muted small">Geldbeutel und Abhebungen</span></span></span><span className="chev">›</span></a>
         <a href="#/fix" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🔁</span><span><strong>Gehalt & Fixkosten</strong><br /><span className="muted small">Budgetmonat, monatlich und jährlich</span></span></span><span className="chev">›</span></a>
@@ -22,27 +21,29 @@ export function More() {
 
       <Reminders />
 
-      <div className="card">
+      <div className="card" id="sicherung">
         <h3>Datensicherung</h3>
-        <p className="muted">Alle Daten liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung, am besten in iCloud Drive.</p>
+        <p className="muted">Eine Datei für alles: Budgetwerk (Konten, Planung, Aufgaben) und Teilewerk (Lager, Verkäufe, Rechnungen, Fotos). Alle Daten liegen nur auf diesem Gerät – speichere regelmäßig, am besten in iCloud Drive oder Dropbox.</p>
         <div className="actions">
           <button disabled={busy} onClick={() => run(async () => {
-            const b = await exportBackup();
-            const file = new File([JSON.stringify(b, null, 1)], `budgetwerk-${today()}.json`, { type: "application/json" });
-            const r = await saveFile(file);
-            return r === "cancelled" ? undefined : "Sicherung erstellt.";
+            const b = await buildFullBackup();
+            const r = await saveFile(b.file);
+            if (r === "cancelled") return undefined;
+            await b.done();
+            return "Sicherung erstellt (Budgetwerk + Teilewerk).";
           })}>Sicherung speichern</button>
           <label className={`btn secondary${busy ? " disabled" : ""}`}>
             Sicherung einspielen
-            <input type="file" accept="application/json,.json" hidden disabled={busy} onChange={(e) => {
+            <input type="file" accept="application/zip,.zip,application/json,.json" hidden disabled={busy} onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
-              if (!window.confirm("Alle aktuellen Daten werden durch die Sicherung ersetzt. Fortfahren?")) return;
-              void run(async () => { await importBackup(JSON.parse(await f.text())); return "Sicherung eingespielt."; });
+              if (!window.confirm("Die Budgetwerk-Daten werden durch die Sicherung ersetzt. Teilewerk wird nur eingespielt, wenn es noch leer ist. Fortfahren?")) return;
+              void run(() => restoreFullBackup(f));
             }} />
           </label>
         </div>
+        <p className="hint">Ältere Sicherungen (Budgetwerk-JSON oder Teilewerk-ZIP) lassen sich weiter einspielen.</p>
       </div>
 
       <div className="card">

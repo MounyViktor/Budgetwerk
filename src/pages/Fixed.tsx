@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { MONTHS, RecurringForm } from "../components/Forms";
 import { isYearly, monthSummary, periodOf, recurringStatus, yearlyFixed } from "../lib/budget";
-import { dateLabel, euro, monthLabel, today } from "../lib/format";
+import { addMonths, dateLabel, euro, monthLabel, today } from "../lib/format";
 import { loadAll } from "../lib/load";
 import { bookRecurringNow, deleteRecurring, saveRecurring, saveSettings } from "../lib/store";
 import type { Recurring } from "../lib/types";
 import { BankLogo, Empty, Link, Money, Sheet, useAction, useData } from "../ui";
-import { COLORS } from "./Home";
+import { SalaryFlow } from "../components/SalaryFlow";
 import { PlanTabs } from "./Plan";
 
 export function FixedPage() {
@@ -16,7 +16,7 @@ export function FixedPage() {
   const { busy, run } = useAction();
   if (!data) return null;
   const { accounts, recurring, plan, bookings, month, payday, settings, done } = data;
-  const s = monthSummary(recurring, plan, bookings, month);
+  const s = monthSummary(recurring, plan, bookings, month, accounts);
   const year = yearlyFixed(recurring);
   const period = periodOf(month, payday);
   const income = recurring.filter((r) => r.type === "einnahme");
@@ -76,17 +76,12 @@ export function FixedPage() {
     <div className="stagger">
       <h1>Planen</h1>
       <PlanTabs active="fix" />
+<div className="cols">
+      <section>
       <div className="card flow">
-        <div className="muted small" style={{ marginBottom: 4 }}>{monthLabel(month)} · {dateLabel(period.start)} – {dateLabel(period.end)}</div>
-        <div className="flowrow"><span>Einnahmen</span><b className="pos"><Money cents={s.income} /></b></div>
-        <div className="flowrow"><span>− Fixkosten</span><b style={{ color: COLORS.fix }}><Money cents={s.fixed} /></b></div>
-        {s.fixedYearlyShare > 0 && <div className="flowrow sub"><span>davon Rücklage für jährliche</span><span>{euro(s.fixedYearlyShare)}</span></div>}
-        <div className="flowbar" aria-hidden="true">
-          <span style={{ flex: Math.max(0, s.fixed), background: COLORS.fix }} />
-          <span style={{ flex: Math.max(0, s.free), background: COLORS.save }} />
-        </div>
-        <div className="flowrow total"><span>Frei verfügbar</span><b className={s.free < 0 ? "neg" : ""}><Money cents={s.free} /></b></div>
-        <Link to="/planen" className="btn wide" style={{ marginTop: 10 }}>Freies Geld verplanen →</Link>
+        <div className="muted small" style={{ marginBottom: 6 }}>{monthLabel(month)} · {dateLabel(period.start)} – {dateLabel(period.end)}</div>
+        <SalaryFlow s={s} prevLabel={monthLabel(addMonths(month, -1)).split(" ")[0]} />
+        <Link to="/planen" className="btn wide" style={{ marginTop: 12 }}>Zum Monatsplan →</Link>
       </div>
 
       {fixed.length > 0 && (
@@ -131,6 +126,8 @@ export function FixedPage() {
         )}
       </div>
 
+</section>
+      <section>
       <div className="spread"><h2>Einnahmen</h2><button className="small onbgbtn" onClick={() => setSheet({ type: "einnahme" })}>＋ Gehalt</button></div>
       {income.length ? <div className="card list">{income.map(row)}</div> : <Empty icon="💼" title="Noch kein Gehalt">Trag dein Netto-Gehalt und das Konto ein, auf dem es eingeht.</Empty>}
 
@@ -146,6 +143,9 @@ export function FixedPage() {
           </div>
         );
       })}
+
+</section>
+      </div>
 
       <Sheet open={!!sheet} onClose={() => setSheet(null)} title={sheet?.item ? "Bearbeiten" : sheet?.type === "einnahme" ? "Neue Einnahme" : "Neue Fixkosten"}>
         {sheet && (

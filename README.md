@@ -16,17 +16,23 @@ Keine Bankverbindung: Konten werden von Hand angelegt, alle Daten bleiben auf de
   Ende und wann alles fertig ist. Reihenfolge per ▲▼, Pausen per Knopf. Kein Kalender – Termine bleiben im Apple-Kalender.
   Schnelleingabe versteht z. B. „Wäsche morgen 45min !! #Haushalt“. Fokus-Timer zählt die gearbeitete Zeit.
 - **Rückgängig:** Ausgaben, Ein-/Auszahlungen, Bargeld und Sparraten lassen sich direkt im Hinweis oder am Planposten zurücknehmen.
-- **Sicherung** als JSON-Datei speichern und wieder einspielen.
+- **Sicherung** für Budgetwerk und Teilewerk zusammen als eine ZIP-Datei (`budgetwerk.json` + `teilewerk.zip`).
+  Ältere Budgetwerk-JSON- und Teilewerk-ZIP-Sicherungen lassen sich weiter einspielen. Teilewerk wird nur in ein leeres Teilewerk eingespielt.
+- **Gehaltsrechnung:** Einnahmen − Fixkosten − Sparen − Kreditkarte aus dem Vormonat − Ausgaben vom Konto = übrig.
+  Was diesen Monat per Kreditkarte bezahlt wird, erscheint im Folgemonat als „Kreditkarte aus Vormonat“.
+- **Handy und PC:** Am Handy fünf Reiter unten (Start, Planen, Aufgaben, Teilewerk, Mehr).
+  Am PC (ab 1024 px) eine Leiste oben und eine Übersicht im Raster mit Aufgaben, Konten, Verlauf, Gehaltsrechnung und Teilewerk.
 - Animationen: zählende Beträge, Ring-Diagramm, kippende Kontokarten mit Glanz, Blätter von unten, Konfetti beim Sparen.
   Mit „Bewegung reduzieren“ in iOS werden sie abgeschaltet.
 
 ## Teilewerk in Budgetwerk
 
-Teilewerk ist ein Bereich von Budgetwerk (Start → Teilewerk oder Mehr → Teilewerk, Adressen `#/teilewerk/…`),
+Teilewerk ist ein Bereich von Budgetwerk (eigener Reiter, Adressen `#/teilewerk/…`),
 mit Budgetwerks Navigation und Design. Der Quellcode kommt beim Build aus dem Repo MounyViktor/Teilewerk
 (`teilewerk/`, nicht eingecheckt); eingebunden werden `TeilewerkContent` und `themes/werkstatt.css`.
 Teilewerk nutzt seine eigene Datenbank im Browser, getrennt von Budgetwerk. Gebaut wird bei jedem Push und täglich.
-Lokal: `git clone https://github.com/MounyViktor/Teilewerk.git teilewerk` und die beiden Logos nach `public/` kopieren.
+Lokal: `git clone https://github.com/MounyViktor/Teilewerk.git teilewerk` und `teilewerk/public/form-logo.png` nach `public/` kopieren.
+Das runde Logo (`public/logo-rund.png`) liegt schwarz-weiß in Budgetwerk.
 
 ## Erinnerungen (8 und 14 Uhr)
 

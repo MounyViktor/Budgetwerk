@@ -12,12 +12,49 @@ import { syncRecurring } from "./lib/store";
 import { startPushSync } from "./lib/push";
 import { ToastProvider, useRoute, useToast } from "./ui";
 
+const ICONS = {
+  home: <><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></>,
+  plan: <><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></>,
+  tasks: <><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 10l2 2 4-4M8 16h8M9 2v4M15 2v4"/></>,
+  werk: <><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3 17.7V21h3.3l6.3-6.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></>,
+  more: <><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></>,
+};
+
+/** Handy: fünf Reiter unten */
 const TABS = [
-  { to: "/", label: "Start", icon: <><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></>, match: (r: string) => r === "/" },
-  { to: "/planen", label: "Planen", icon: <><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></>, match: (r: string) => r.startsWith("/planen") || r.startsWith("/fix") },
-  { to: "/aufgaben", label: "Aufgaben", icon: <><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 10l2 2 4-4M8 16h8M9 2v4M15 2v4"/></>, match: (r: string) => r.startsWith("/aufgaben") },
-  { to: "/mehr", label: "Mehr", icon: <><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></>, match: (r: string) => ["/mehr", "/konten", "/bargeld", "/teilewerk"].some((p) => r.startsWith(p)) },
+  { to: "/", label: "Start", icon: ICONS.home, match: (r: string) => r === "/" },
+  { to: "/planen", label: "Planen", icon: ICONS.plan, match: (r: string) => r.startsWith("/planen") || r.startsWith("/fix") },
+  { to: "/aufgaben", label: "Aufgaben", icon: ICONS.tasks, match: (r: string) => r.startsWith("/aufgaben") },
+  { to: "/teilewerk", label: "Teilewerk", icon: ICONS.werk, match: (r: string) => r.startsWith("/teilewerk") },
+  { to: "/mehr", label: "Mehr", icon: ICONS.more, match: (r: string) => ["/mehr", "/konten", "/bargeld"].some((p) => r.startsWith(p)) },
 ];
+
+/** PC: Leiste oben mit allen Bereichen */
+const TOP = [
+  { to: "/", label: "Übersicht", match: (r: string) => r === "/" },
+  { to: "/planen", label: "Planen", match: (r: string) => r.startsWith("/planen") || r.startsWith("/fix") },
+  { to: "/konten", label: "Konten", match: (r: string) => r.startsWith("/konten") },
+  { to: "/bargeld", label: "Bargeld", match: (r: string) => r.startsWith("/bargeld") },
+  { to: "/aufgaben", label: "Aufgaben", match: (r: string) => r.startsWith("/aufgaben") },
+  { to: "/teilewerk", label: "Teilewerk", match: (r: string) => r.startsWith("/teilewerk") },
+  { to: "/mehr", label: "Mehr", match: (r: string) => r.startsWith("/mehr") },
+];
+
+function TopBar({ route }: { route: string }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-in">
+        <a href="#/" className="brand plain"><img src="./icon-192.png" alt="" />Budgetwerk</a>
+        <nav aria-label="Bereiche">
+          {TOP.map((t) => (
+            <a key={t.to} href={`#${t.to}`} className={t.match(route) ? "on" : ""} aria-current={t.match(route) ? "page" : undefined}>{t.label}</a>
+          ))}
+        </nav>
+        <a href="#/mehr" className="topbtn">Sicherung</a>
+      </div>
+    </header>
+  );
+}
 
 function Page({ route }: { route: string }) {
   const seg = route.split("?")[0].split("/").filter(Boolean);
@@ -71,7 +108,8 @@ export function App() {
     <ToastProvider>
       <AutoSync />
       <div className="bg" aria-hidden="true"><i /><i /><i /></div>
-      <main>
+      <TopBar route={route} />
+      <main className={route.startsWith("/teilewerk") ? "in-tw" : route === "/" ? "in-home" : ""}>
         <InstallHint />
         <div className="page" key={route.split("?")[0]}>
           <Page route={route} />

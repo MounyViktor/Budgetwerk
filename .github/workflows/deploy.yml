@@ -33,7 +33,8 @@ jobs:
       - name: Teilewerk holen
         run: |
           git clone --depth 1 https://github.com/MounyViktor/Teilewerk.git teilewerk
-          cp teilewerk/public/logo-rund.png teilewerk/public/form-logo.png public/
+          # Das runde Logo liegt schwarz-weiß in Budgetwerk (public/logo-rund.png), nur das Rechnungslogo kommt aus Teilewerk
+          cp teilewerk/public/form-logo.png public/
       - run: npm install --no-audit --no-fund
       - run: npm test
       - name: Erinnerungs-Server testen

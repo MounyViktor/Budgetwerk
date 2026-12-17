@@ -325,3 +325,18 @@ export function Empty({ icon, title, children }: { icon: string; title: string; 
     </div>
   );
 }
+
+/** PC-Ansicht ab 1024 px Breite. Ändert sich mit dem Fenster. */
+export const WIDE_QUERY = "(min-width: 1024px)";
+export function useWide(): boolean {
+  const get = () => typeof window !== "undefined" && !!window.matchMedia?.(WIDE_QUERY).matches;
+  const [wide, setWide] = useState(get);
+  useEffect(() => {
+    const m = window.matchMedia?.(WIDE_QUERY);
+    if (!m) return;
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}

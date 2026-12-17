@@ -99,23 +99,46 @@ export function monthSummary(recurring: Recurring[], plan: PlanItem[], bookings:
   const fixed = active.filter((r) => r.type === "fix").reduce((a, r) => a + monthlyShare(r), 0);
   const fixedYearlyShare = active.filter((r) => r.type === "fix" && isYearly(r)).reduce((a, r) => a + monthlyShare(r), 0);
   const items = plan.filter((p) => p.month === month);
-  const spendItems = items.filter((p) => p.type === "ausgabe");
-  const plannedSpend = spendItems.filter((p) => !isCardItem(p, accounts)).reduce((a, p) => a + p.amount_cents, 0);
-  const cardDeferred = spendItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + p.amount_cents, 0);
   const prev = addMonths(month, -1);
-  const cardCarry = plan.filter((p) => p.month === prev && isCardItem(p, accounts)).reduce((a, p) => a + p.amount_cents, 0);
-  const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
+  const prevItems = plan.filter((p) => p.month === prev);
   const ids = new Set(items.map((p) => p.id));
+  const prevIds = new Set(prevItems.map((p) => p.id));
   const spentByPlan: Record<number, number> = {};
+  const spentPrev: Record<number, number> = {};
   let spentTotal = 0;
   for (const b of bookings) {
-    if (b.kind !== "plan" || b.plan_id == null || !ids.has(b.plan_id)) continue;
-    spentByPlan[b.plan_id] = (spentByPlan[b.plan_id] ?? 0) - b.amount_cents;
-    spentTotal -= b.amount_cents;
+    if (b.kind !== "plan" || b.plan_id == null) continue;
+    if (ids.has(b.plan_id)) {
+      spentByPlan[b.plan_id] = (spentByPlan[b.plan_id] ?? 0) - b.amount_cents;
+      spentTotal -= b.amount_cents;
+    } else if (prevIds.has(b.plan_id)) spentPrev[b.plan_id] = (spentPrev[b.plan_id] ?? 0) - b.amount_cents;
   }
+  // Ein Posten zählt mit dem Geplanten – oder mit mehr, wenn schon mehr ausgegeben wurde.
+  const counted = (p: PlanItem, spent: Record<number, number>) => Math.max(p.amount_cents, spent[p.id] ?? 0);
+  const spendItems = items.filter((p) => p.type === "ausgabe");
+  const plannedSpend = spendItems.filter((p) => !isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentByPlan), 0);
+  const cardDeferred = spendItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentByPlan), 0);
+  const cardCarry = prevItems.filter((p) => isCardItem(p, accounts)).reduce((a, p) => a + counted(p, spentPrev), 0);
+  const plannedSave = items.filter((p) => p.type === "sparen").reduce((a, p) => a + p.amount_cents, 0);
   const free = income - fixed;
+  // Einnahmen − Fixkosten − Sparen − Kreditkarte aus dem Vormonat − Ausgaben direkt vom Konto
   return { income, fixed, fixedYearlyShare, free, plannedSpend, plannedSave, cardDeferred, cardCarry,
-    rest: free - plannedSpend - plannedSave - cardCarry, spentByPlan, spentTotal };
+    rest: income - fixed - plannedSave - cardCarry - plannedSpend, spentByPlan, spentTotal };
+}
+
+/** Echte Einnahmen und Ausgaben je Budgetmonat aus den Buchungen (für das Diagramm am PC). Umbuchungen und Sparen zählen nicht. */
+export function monthHistory(bookings: Booking[], month: string, payday: number | null, count = 8) {
+  const months = Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1));
+  const idx = new Map(months.map((m, i) => [m, i]));
+  const income = months.map(() => 0);
+  const spend = months.map(() => 0);
+  for (const b of bookings) {
+    const i = idx.get(budgetMonthOf(b.date, payday));
+    if (i === undefined) continue;
+    if (b.amount_cents > 0 && (b.kind === "gehalt" || b.kind === "einzahlung")) income[i] += b.amount_cents;
+    else if (b.amount_cents < 0 && (b.kind === "fix" || b.kind === "plan" || b.kind === "auszahlung")) spend[i] -= b.amount_cents;
+  }
+  return months.map((m, i) => ({ month: m, income: income[i], spend: spend[i] }));
 }
 
 /** Fixkosten aufs Jahr gerechnet */
