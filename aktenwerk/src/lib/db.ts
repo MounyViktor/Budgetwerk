@@ -83,6 +83,10 @@ export class Tx {
   }
 }
 
+const changed = new Set<() => void>();
+/** Meldet jede protokollierte Änderung. */
+export const onDbChange = (f: () => void) => { changed.add(f); return () => { changed.delete(f); }; };
+
 /** Alles oder nichts: Wirft `fn` einen Fehler, wird die ganze Transaktion verworfen. */
 export async function tx<T>(stores: StoreName[], mode: IDBTransactionMode, fn: (t: Tx) => Promise<T>): Promise<T> {
   const t = (await openDb()).transaction(stores, mode);
@@ -93,6 +97,7 @@ export async function tx<T>(stores: StoreName[], mode: IDBTransactionMode, fn: (
   try {
     const result = await fn(new Tx(t));
     await done;
+    if (mode === "readwrite" && stores.includes("audit")) changed.forEach((f) => f());
     return result;
   } catch (e) {
     try { t.abort(); } catch { /* bereits beendet */ }

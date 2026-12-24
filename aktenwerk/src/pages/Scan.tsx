@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { encodePage, normalizePhoto, readPhoto } from "../lib/device";
 import { todayBerlin } from "../lib/format";
+import { amountDe, parseEInvoice } from "../lib/einvoice";
 import { detectPage, enhance, FULL, pagesToPdf, rotate90, validQuad, warp, type Filter, type Quad } from "../lib/scan";
 import { addDoc, UserError, type DocInput, type FileInput } from "../lib/store";
 import { CATEGORIES } from "../lib/types";
@@ -44,6 +45,19 @@ export function ScanPage({ preset }: { preset: string | null }) {
     const files = Array.from(list ?? []);
     if (!files.length) return;
     void run(async () => {
+      const xml = files.find((f) => /\.xml$/i.test(f.name) || /\/xml$/.test(f.type));
+      if (xml) {
+        if (files.length > 1 || pages.length) throw new UserError("Bitte eine XML-Rechnung immer einzeln ablegen.");
+        const data = await xml.arrayBuffer();
+        const e = parseEInvoice(data);
+        if (!e) throw new UserError(`„${xml.name}“ ist keine lesbare E-Rechnung (XRechnung oder ZUGFeRD-XML).`);
+        setFile({ name: xml.name, type: "application/xml", data, source: "datei" });
+        setV((o) => ({
+          ...o, partner: e.seller, number: e.number, date: /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : o.date,
+          amount: !e.currency || e.currency === "EUR" ? amountDe(e.total || e.payable) : "", title: `${e.credit ? "Gutschrift" : "E-Rechnung"} ${e.number} ${e.seller}`.trim(),
+        }));
+        return;
+      }
       const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
       if (files.some(isPdf)) {
         if (files.length > 1 || pages.length) throw new UserError("Bitte ein PDF immer einzeln ablegen, ohne weitere Bilder.");
@@ -94,8 +108,8 @@ export function ScanPage({ preset }: { preset: string | null }) {
           <div className="actions">
             <label className={`btn${busy ? " disabled" : ""}`}>📷 {pages.length ? "Nächste Seite" : "Aufnehmen"}
               <input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={(e) => { pick(e.target.files); e.target.value = ""; }} /></label>
-            <label className={`btn secondary${busy ? " disabled" : ""}`}>{pages.length ? "Bilder wählen" : "Bild oder PDF"}
-              <input type="file" accept="application/pdf,.pdf,image/*" multiple hidden disabled={busy} onChange={(e) => { pick(e.target.files); e.target.value = ""; }} /></label>
+            <label className={`btn secondary${busy ? " disabled" : ""}`}>{pages.length ? "Bilder wählen" : "PDF, Bild, XML"}
+              <input type="file" accept="application/pdf,.pdf,image/*,.xml,text/xml,application/xml" multiple hidden disabled={busy} onChange={(e) => { pick(e.target.files); e.target.value = ""; }} /></label>
           </div>
           {busy && <p className="hint">Wird verarbeitet …</p>}
           <div className="thumbs scanpages">

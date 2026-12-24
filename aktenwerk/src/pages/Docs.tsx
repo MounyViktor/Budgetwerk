@@ -3,6 +3,7 @@ import { backupStatus, invoiceSum } from "../lib/archive";
 import { get } from "../lib/db";
 import { saveFile } from "../lib/device";
 import { date, dateTime, euro, todayBerlin } from "../lib/format";
+import { amountDe, parseEInvoice, type EInvoice } from "../lib/einvoice";
 import { jpegsInPdf } from "../lib/scan";
 import { allDocs, cancelInvoice, deletePrivateDoc, filterDocs, keepUntil, updateDoc, voidDoc, type DocInput } from "../lib/store";
 import { AREA_LABEL, CATEGORIES, category, type Area, type Doc, type StoredFile } from "../lib/types";
@@ -124,6 +125,24 @@ export function DocPage({ id }: { id: number }) {
   return <DocView key={data.doc.updated_at} doc={data.doc} file={data.file} cancelledBy={data.cancelledBy || undefined} original={data.original} reload={reload} />;
 }
 
+/** Lesbare Ansicht der E-Rechnung. Verbindlich bleibt die gespeicherte XML-Datei. */
+function EInvoiceCard({ e }: { e: EInvoice }) {
+  const money = (s: string) => (s ? `${amountDe(s)} ${!e.currency || e.currency === "EUR" ? "€" : e.currency}` : "");
+  const day = (s: string) => (s ? date(s) : "");
+  return (
+    <div className="card">
+      <strong>{e.credit ? "Gutschrift" : "E-Rechnung"} {e.number}</strong>
+      <p className="hint">{e.format}, Ansicht aus der Originaldatei</p>
+      <table>
+        <thead><tr><th>Position</th><th className="num">Menge</th><th className="num">Netto</th></tr></thead>
+        <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.name}</td><td className="num">{l.quantity && Number(l.quantity).toLocaleString("de-DE")}</td><td className="num">{money(l.total)}</td></tr>)}</tbody>
+      </table>
+      {([["Von", e.seller], ["An", e.buyer], ["Datum", day(e.date)], ["Netto", money(e.net)], ["Umsatzsteuer", money(e.tax)], ["Gesamt", money(e.total)], ["Zu zahlen", money(e.payable)], ["Fällig", day(e.due)], ["IBAN", e.iban], ["Hinweis", e.note]] as const)
+        .filter(([, x]) => x).map(([l, x]) => <div key={l} className="listrow"><span className="muted small">{l}</span><span className="right pre">{x}</span></div>)}
+    </div>
+  );
+}
+
 function DocView({ doc: d, file, cancelledBy, original, reload }: { doc: Doc; file: StoredFile; cancelledBy?: Doc; original?: Doc; reload: () => void }) {
   const { go, show } = useApp();
   const { busy, run } = useAction();
@@ -131,6 +150,7 @@ function DocView({ doc: d, file, cancelledBy, original, reload }: { doc: Doc; fi
   const [reason, setReason] = useState<string | null>(null);
   const [v, setV] = useState<DocInput>({ area: d.area, category: d.category, title: d.title, partner: d.partner, date: d.date, amount: amountText(d.amount_cents), number: d.number, note: d.note });
   const pages = useMemo(() => (d.type === "image/jpeg" ? [new Uint8Array(file.data)] : d.source === "scan" ? jpegsInPdf(file.data) : []), [d.type, d.source, file.data]);
+  const xml = useMemo(() => (d.type === "application/xml" ? parseEInvoice(file.data) : null), [d.type, file.data]);
   const c = category(d.area, d.category);
   const keep = keepUntil(d);
   const isInvoice = d.snapshot?.kind === "rechnung";
@@ -146,6 +166,7 @@ function DocView({ doc: d, file, cancelledBy, original, reload }: { doc: Doc; fi
         const r = await saveFile(new File([file.data], d.file_name, { type: d.type }));
         if (r === "downloaded") show({ ok: `${d.file_name} heruntergeladen.` });
       })}>Öffnen, teilen oder drucken</button>
+      {xml && <EInvoiceCard e={xml} />}
       {pages.length > 0 && <div className="pages">{pages.map((p, i) => <JpegImage key={i} data={p} alt={`Seite ${i + 1}`} />)}</div>}
       {!edit && (
         <div className="card list">

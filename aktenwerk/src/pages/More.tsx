@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { backupStatus, buildBackup, buildYearExport, checkReport, importTeilewerk, markBackupDone, restoreBackup, verify, type Check } from "../lib/archive";
+import { cloudStatus, connectCloud, disconnectCloud, listCloudBackups, onCloud, restoreFromCloud, setWithPrivate, startAuth, syncCloud, type CloudBackup } from "../lib/cloud";
 import { isInstalled, saveFile, storageInfo } from "../lib/device";
 import { dateTime, todayBerlin } from "../lib/format";
 import { allDocs, loadSettings, nextNumber, saveSettings } from "../lib/store";
@@ -11,6 +12,59 @@ function ZipButton({ label, busy, onFile }: { label: string; busy: boolean; onFi
     <input type="file" accept=".zip,application/zip" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} /></label>;
 }
 
+function CloudCard({ empty, reload }: { empty: boolean; reload: () => void }) {
+  const s = useSyncExternalStore(onCloud, cloudStatus);
+  const { show } = useApp();
+  const { busy, run } = useAction();
+  const [url, setUrl] = useState<string>();
+  const [code, setCode] = useState("");
+  const [priv, setPriv] = useState(true);
+  const [found, setFound] = useState<CloudBackup[] | null>(null);
+  const working = busy || s.busy;
+  if (!s.connected) {
+    return (
+      <div className="card">
+        <p>Jedes Dokument wird automatisch als eigene Datei in deine Dropbox kopiert, sobald Internet da ist. Die App sieht dort nur ihren eigenen Ordner unter <strong>Apps</strong>.</p>
+        <label className="check"><input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} /><span>Auch private Dokumente kopieren (z. B. Ausweise, Gesundheit)</span></label>
+        {!url
+          ? <button type="button" className="wide" disabled={busy} onClick={() => void run(async () => setUrl(await startAuth()))}>Mit Dropbox verbinden</button>
+          : (
+            <>
+              <p className="hint">Anmelden, „Zulassen“ tippen, den Code kopieren und hier einfügen.</p>
+              <a className="btn wide" href={url} target="_blank" rel="noopener noreferrer">1. Bei Dropbox anmelden</a>
+              <form className="row nowrap" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await connectCloud(code, priv); setCode(""); setUrl(undefined); show({ ok: "Mit Dropbox verbunden." }); reload(); }); }}>
+                <input type="text" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Code von Dropbox" placeholder="2. Code einfügen" autoComplete="off" />
+                <button type="submit" disabled={busy || !code.trim()}>Verbinden</button>
+              </form>
+            </>
+          )}
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <p><strong>{s.busy ? `Überträgt … ${s.progress}` : s.error ? "Noch nicht alles kopiert" : "Verbunden"}</strong>{s.lastAt && <span className="muted"> · zuletzt {dateTime(s.lastAt)}</span>}</p>
+      {s.error && <div className="notice warn">{s.error}</div>}
+      {s.folder && <p className="hint">Ordner in Dropbox unter Apps: {s.folder.slice(1)}. Geschäftliche Dateien löscht oder überschreibt die App dort nie. Bitte dort nichts umbenennen.</p>}
+      <label className="check"><input type="checkbox" checked={s.withPrivate} disabled={working} onChange={(e) => {
+        const on = e.target.checked;
+        if (!on && !window.confirm("Private Dokumente nicht mehr kopieren? Die Kopien der privaten Dokumente in Dropbox werden gelöscht, hier bleiben sie.")) return;
+        void run(async () => { await setWithPrivate(on); reload(); });
+      }} /><span>Auch private Dokumente kopieren</span></label>
+      <div className="row">
+        <button type="button" className="secondary small" disabled={working} onClick={() => void run(async () => { await syncCloud(); reload(); })}>Jetzt kopieren</button>
+        {empty && <button type="button" className="secondary small" disabled={working} onClick={() => void run(async () => setFound(await listCloudBackups()))}>Aus Dropbox wiederherstellen</button>}
+        <button type="button" className="danger small" disabled={working} onClick={() => { if (window.confirm("Von Dropbox trennen? Die Dateien hier und in Dropbox bleiben erhalten.")) void run(disconnectCloud); }}>Trennen</button>
+      </div>
+      {empty && found?.length === 0 && <p className="muted">In Dropbox liegt noch keine Aktenwerk-Ablage.</p>}
+      {empty && found?.map((b) => (
+        <div key={b.folder} className="listrow"><span>{dateTime(b.at)}<span className="muted small block">{b.docs} Dokumente</span></span>
+          <button type="button" className="small" disabled={working} onClick={() => void run(async () => { const n = await restoreFromCloud(b); show({ ok: `${n} Dokument(e) wiederhergestellt.` }); reload(); })}>Holen</button></div>
+      ))}
+    </div>
+  );
+}
+
 export function More() {
   const { show } = useApp();
   const { busy, run } = useAction();
@@ -20,9 +74,11 @@ export function More() {
     <>
       <h1>Mehr</h1>
       <Notice />
-      <h2>Sicherung</h2>
+      <h2>Dropbox</h2>
+      <CloudCard empty={data?.count === 0} reload={reload} />
+      <h2>Sicherung als Datei</h2>
       <div className="card">
-        <p>Deine Dokumente liegen <strong>nur auf diesem Gerät</strong>. Wird die App gelöscht, sind sie weg. Sichere regelmäßig in iCloud Drive oder Dropbox.</p>
+        <p>Deine Dokumente liegen auf diesem Gerät. Wird die App gelöscht, sind sie dort weg. Sichere zusätzlich zur Dropbox ab und zu auch in iCloud Drive.</p>
         <p className="muted">Letzte Sicherung: {data?.status.lastAt ? dateTime(data.status.lastAt) : "noch keine"} · Änderungen seitdem: {data?.status.changes ?? "–"}</p>
         {!built
           ? <button type="button" className="wide" disabled={busy} onClick={() => void run(async () => setBuilt(await buildBackup()))}>{busy ? "Moment …" : "Sicherung erstellen"}</button>

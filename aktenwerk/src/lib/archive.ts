@@ -8,11 +8,11 @@ import { AREA_LABEL, category, type AuditEntry, type Doc, type Settings, type St
 import { verfahrensdokumentation } from "./verfahren";
 
 const FORMAT = "aktenwerk-sicherung";
-const buf = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+export const buf = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 const safe = (s: string) => s.replace(/[^\wäöüÄÖÜß.-]+/g, "_").replace(/^\.+/, "").slice(0, 70);
 const ext = (d: Doc) => (/\.[a-z0-9]{2,5}$/i.exec(d.file_name)?.[0] ?? (d.type === "application/pdf" ? ".pdf" : d.type === "image/jpeg" ? ".jpg" : ".bin")).toLowerCase();
 /** Lesbarer Ablageort in der ZIP-Datei, auch ohne App verständlich. */
-const pathOf = (d: Doc) => `${AREA_LABEL[d.area]}/${safe(category(d.area, d.category).label)}/${d.date.slice(0, 4)}/${d.date}_${safe(d.title)}_${d.id}${ext(d)}`;
+export const pathOf = (d: Doc) => `${AREA_LABEL[d.area]}/${safe(category(d.area, d.category).label)}/${d.date.slice(0, 4)}/${d.date}_${safe(d.title)}_${d.id}${ext(d)}`;
 
 function unzip(data: ArrayBuffer, filter?: (name: string) => boolean): Record<string, Uint8Array> {
   try { return unzipSync(new Uint8Array(data), filter && { filter: (f) => filter(f.name) }); } catch { throw new UserError("Diese Datei ist keine gültige ZIP-Datei."); }
@@ -31,6 +31,13 @@ export async function backupStatus(): Promise<BackupStatus> {
 const readAll = () => tx(ALL_STORES, "readonly", async (t) => ({
   docs: await t.all<Doc>("docs"), files: new Map((await t.all<StoredFile>("files")).map((f) => [f.id, f.data])),
   settings: await t.get<Settings>("settings", 1), audit: await t.all<AuditEntry>("audit"), last_no: await t.get<number>("meta", "last_no"),
+}));
+
+export interface Manifest { format: string; version: number; created_at: string; settings: Settings | null; last_no: number | null; docs: (Doc & { path?: string })[]; audit: AuditEntry[] }
+/** Alle Angaben ohne Dateien und Vorschaubilder, aus einem einzigen Stand der Datenbank. */
+export const manifest = (): Promise<Manifest> => tx(ALL_STORES, "readonly", async (t) => ({
+  format: FORMAT, version: 1, created_at: new Date().toISOString(), settings: await t.get<Settings>("settings", 1) ?? null, last_no: await t.get<number>("meta", "last_no") ?? null,
+  docs: (await t.all<Doc>("docs")).map(({ thumb: _t, ...d }) => d), audit: await t.all<AuditEntry>("audit"),
 }));
 
 export async function buildBackup(): Promise<{ file: File; auditId: number; docs: number }> {
@@ -54,17 +61,22 @@ export async function restoreBackup(data: ArrayBuffer): Promise<number> {
   const d = files["data.json"] && JSON.parse(strFromU8(files["data.json"]));
   if (d?.format !== FORMAT) throw new UserError(d?.format === "teilewerk-backup" || files["teilewerk.zip"]
     ? "Das ist eine Teilewerk-Sicherung. Bitte „Aus Teilewerk übernehmen“ benutzen." : "Diese Datei ist keine Aktenwerk-Sicherung.");
+  return applyBackup(d, files);
+}
+
+export async function applyBackup(d: Manifest, files: Record<string, Uint8Array>): Promise<number> {
+  if (d?.format !== FORMAT) throw new UserError("Das ist keine Aktenwerk-Sicherung.");
   await tx(ALL_STORES, "readwrite", async (t) => {
     await t.replaceEmpty(d.audit);
     if (d.settings) await t.setSettings(d.settings);
     if (d.last_no !== null) await t.setMeta("last_no", d.last_no);
-    for (const { path, ...m } of d.docs as (Doc & { path: string })[]) {
-      if (!files[path]) throw new UserError(`In der Sicherung fehlt die Datei zu „${m.title}“.`);
+    for (const { path, ...m } of d.docs) {
+      if (!path || !files[path]) throw new UserError(`In der Sicherung fehlt die Datei zu „${m.title}“.`);
       const thumb = files[`vorschau/${m.id}.jpg`];
       await t.addDoc({ ...m, thumb: thumb && buf(thumb) }, buf(files[path]));
     }
     await t.audit("sicherung_eingespielt", "backup", null, { created_at: d.created_at });
-    await t.setMeta("last_backup", { at: d.created_at, auditId: ((d.audit as AuditEntry[]).at(-1)?.id ?? 0) + 1 });
+    await t.setMeta("last_backup", { at: d.created_at, auditId: (d.audit.at(-1)?.id ?? 0) + 1 });
   });
   return d.docs.length;
 }

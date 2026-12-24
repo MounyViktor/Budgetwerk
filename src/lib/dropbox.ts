@@ -3,8 +3,10 @@
 // wo eine Rückleitung von Dropbox im falschen Fenster landen würde.
 
 export const DROPBOX_APP_KEY = "2wk5xqnayq1vgtl";
-const AUTH_KEY = "bw_dropbox";
-const VERIFIER_KEY = "bw_dropbox_verifier";
+let AUTH_KEY = "bw_dropbox";
+let VERIFIER_KEY = "bw_dropbox_verifier";
+/** Aktenwerk nutzt denselben Code mit eigenem Zugang. */
+export function setKeyPrefix(p: string) { AUTH_KEY = `${p}_dropbox`; VERIFIER_KEY = `${p}_dropbox_verifier`; }
 
 interface Auth { refresh_token: string; access_token: string; expires_at: number; account_id?: string }
 
@@ -132,6 +134,33 @@ export async function upload(path: string, data: Blob | ArrayBuffer, rev: string
   }
   if (!res.ok) throw new Error(`Dropbox: ${await errorSummary(res)}`);
   return String(((await res.json()) as { rev: string }).rev);
+}
+
+async function rpc(endpoint: string, body: unknown): Promise<Response> {
+  return call(`https://api.dropboxapi.com/2/files/${endpoint}`, (token) => ({
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+}
+
+/** Namen der Unterordner. */
+export async function listFolders(path: string): Promise<string[]> {
+  const names: string[] = [];
+  let res = await rpc("list_folder", { path });
+  for (;;) {
+    if (!res.ok) throw new Error(`Dropbox: ${await errorSummary(res)}`);
+    const b = await res.json() as { entries: { ".tag": string; name: string }[]; cursor: string; has_more: boolean };
+    names.push(...b.entries.filter((e) => e[".tag"] === "folder").map((e) => e.name));
+    if (!b.has_more) return names;
+    res = await rpc("list_folder/continue", { cursor: b.cursor });
+  }
+}
+
+/** Löscht eine Datei. Ist sie schon weg, ist das in Ordnung. */
+export async function remove(path: string): Promise<void> {
+  const res = await rpc("delete_v2", { path });
+  if (res.ok) return;
+  const s = await errorSummary(res);
+  if (!s.includes("not_found")) throw new Error(`Dropbox: ${s}`);
 }
 
 export async function disconnect(): Promise<void> {

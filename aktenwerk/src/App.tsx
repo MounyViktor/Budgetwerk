@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { startCloud } from "./lib/cloud";
+import { onDbChange } from "./lib/db";
 import { isInstalled, isIos, requestPersistence } from "./lib/device";
 import { CreatePage, NewInvoice } from "./pages/Create";
 import { DocPage, Library } from "./pages/Docs";
@@ -43,7 +45,7 @@ export function App() {
   const route = useRoute();
   const path = route.split("?")[0];
   const [hint] = useState(() => isIos() && !isInstalled());
-  useEffect(() => { void requestPersistence(); }, []);
+  useEffect(() => { void requestPersistence(); return startCloud(onDbChange); }, []);
   return (
     <AppProvider route={route}>
       <main className="tw">

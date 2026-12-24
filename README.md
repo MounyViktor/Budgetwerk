@@ -40,6 +40,8 @@ Eigenes Icon, eigener Service Worker, eigene Datenbank (`aktenwerk`) und eigene 
 - **Erstellen:** Rechnungen mit fortlaufender Nummer und Storno, Gewährleistungsverkürzung, leere Vorlagen.
 - **Info:** Angaben zum Kopieren.
 - **GoBD-orientiert:** Geschäftliche Dokumente lassen sich in der App weder löschen noch ersetzen (nur stornieren), Prüfsummen, Protokoll als Hash-Kette, Prüfung, Jahres-Export mit Verfahrensdokumentation. Kein Zertifikat; der Schutz wirkt nur innerhalb der App.
+- **E-Rechnungen:** XRechnung/ZUGFeRD als XML (UBL und CII) werden unverändert abgelegt und lesbar angezeigt.
+- **Dropbox:** Auf Wunsch laufende Kopie in den App-Ordner (`Aktenwerk_<Datum>_<Kennung>/`), jedes Dokument als eigene Datei plus `data.json`. Nur Gerät → Dropbox, kein Abgleich zwischen Geräten. Wiederherstellen geht in eine leere App.
 - **Private Dokumente** sind löschbar und stehen weder im Protokoll mit Inhalt noch im Jahres-Export.
 - **Übernahme aus Teilewerk:** Teilewerk → Mehr → Alte Rechnungen und Belege → Umzugsdatei, dann in Aktenwerk unter Mehr einspielen. Beliebig oft wiederholbar.
 - Lokal: `npx vite --config aktenwerk/vite.config.ts`

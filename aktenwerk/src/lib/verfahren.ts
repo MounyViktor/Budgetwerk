@@ -24,7 +24,7 @@ Steuernummer: ${s.tax_number || "[bitte ergänzen]"}
 
 1. Jeder geschäftliche Beleg wird zeitnah, spätestens [bitte ergänzen, z. B. innerhalb von 10 Tagen], im Bereich „Geschäftlich“ abgelegt.
 2. Papierbelege werden vollständig gescannt (alle Seiten). Danach wird geprüft, ob alles lesbar ist. Kassenzettel sofort, sie verblassen.
-3. Elektronisch erhaltene Rechnungen werden als Originaldatei abgelegt. E-Rechnungen (XRechnung/ZUGFeRD): [bitte ergänzen, wo das Original liegt].
+3. Elektronisch erhaltene Rechnungen werden als Originaldatei abgelegt. E-Rechnungen (XRechnung als XML, ZUGFeRD als PDF) werden unverändert im Originalformat gespeichert.
 4. Papierbelege nach dem Scannen: [bitte ergänzen, z. B. „werden je Jahr in einem Ordner aufbewahrt“].
 5. Ausgangsrechnungen erzeugt die App mit fortlaufender Nummer. Korrektur nur durch Stornorechnung mit eigener Nummer.
 6. Falsch abgelegte Belege werden mit Grund storniert, nicht gelöscht.
@@ -41,7 +41,9 @@ Steuernummer: ${s.tax_number || "[bitte ergänzen]"}
 
 ## 4. Sicherung und Aufbewahrung
 
-- Sicherung als ZIP-Datei: [bitte ergänzen, wie oft und wohin, z. B. wöchentlich in iCloud Drive und Dropbox]. Sie ist auch ohne App lesbar.
+- Laufende Sicherung in Dropbox (App-Ordner), sofern verbunden: [bitte ergänzen: ja/nein]. Jedes Dokument liegt dort als eigene Datei, dazu Angaben und Protokoll in data.json.
+  Die App überschreibt und löscht geschäftliche Dokumente dort nicht.
+- Zusätzliche Sicherung als ZIP-Datei: [bitte ergänzen, wie oft und wohin, z. B. monatlich in iCloud Drive]. Sie ist auch ohne App lesbar.
 - Rechnungen und Buchungsbelege 8 Jahre, Aufzeichnungen 10 Jahre, jeweils ab Ende des Kalenderjahres (§ 147 AO, § 14b UStG).
 - Für die Finanzverwaltung: Mehr → Archiv und Prüfung → Jahres-Export.
 
