@@ -1,5 +1,5 @@
 // Sicherung, Einspielen, Übernahme aus Teilewerk, Integritätsprüfung und Jahres-Export.
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
+import { strFromU8, strToU8, unzipSync, Zip, ZipPassThrough } from "fflate";
 import { all, ALL_STORES, get, tx } from "./db";
 import { date, dateTime, todayBerlin } from "./format";
 import { entryHash, GENESIS, sha256Sync } from "./hash";
@@ -13,6 +13,39 @@ const safe = (s: string) => s.replace(/[^\wäöüÄÖÜß.-]+/g, "_").replace(/^
 const ext = (d: Doc) => (/\.[a-z0-9]{2,5}$/i.exec(d.file_name)?.[0] ?? (d.type === "application/pdf" ? ".pdf" : d.type === "image/jpeg" ? ".jpg" : ".bin")).toLowerCase();
 /** Lesbarer Ablageort in der ZIP-Datei, auch ohne App verständlich. */
 export const pathOf = (d: Doc) => `${AREA_LABEL[d.area]}/${safe(category(d.area, d.category).label)}/${d.date.slice(0, 4)}/${d.date}_${safe(d.title)}_${d.id}${ext(d)}`;
+
+/** Originalfotos liegen neben dem Scan. */
+export const originalPath = (d: Doc, n: number) => pathOf(d).replace(/\.[^./]+$/, `_Originalfoto-${n + 1}.jpg`);
+
+/** Schreibt die ZIP-Datei Stück für Stück, damit auch viele Fotos auf dem iPhone in den Speicher passen. */
+async function zipFile(entries: AsyncIterable<[string, Uint8Array]>, name: string): Promise<File> {
+  const parts: Blob[] = [];
+  let cur: Uint8Array[] = [], size = 0;
+  const flush = () => { parts.push(new Blob(cur as BlobPart[])); cur = []; size = 0; };
+  const z = new Zip((e, chunk) => {
+    if (e) throw e;
+    cur.push(chunk);
+    if ((size += chunk.length) > 8 * 1048576) flush();
+  });
+  for await (const [path, data] of entries) {
+    const f = new ZipPassThrough(path);
+    z.add(f);
+    f.push(data, true);
+  }
+  z.end();
+  flush();
+  return new File(parts, name, { type: "application/zip" });
+}
+async function fileOf(d: Doc): Promise<StoredFile> {
+  const f = await get<StoredFile>("files", d.id);
+  if (!f || (d.originals?.length ?? 0) !== (f.originals?.length ?? 0)) throw new UserError(`Die Datei zu „${d.title}“ fehlt. Bitte unter Archiv und Prüfung nachsehen.`);
+  return f;
+}
+async function* docFiles(d: Doc): AsyncGenerator<[string, Uint8Array]> {
+  const f = await fileOf(d);
+  yield [pathOf(d), new Uint8Array(f.data)];
+  for (const [n, o] of (f.originals ?? []).entries()) yield [originalPath(d, n), new Uint8Array(o)];
+}
 
 function unzip(data: ArrayBuffer, filter?: (name: string) => boolean): Record<string, Uint8Array> {
   try { return unzipSync(new Uint8Array(data), filter && { filter: (f) => filter(f.name) }); } catch { throw new UserError("Diese Datei ist keine gültige ZIP-Datei."); }
@@ -28,12 +61,7 @@ export async function backupStatus(): Promise<BackupStatus> {
   return { lastAt: last?.at ?? null, changes: pending.length, overdue: oldest >= 7 || pending.some((a) => a.action.startsWith("rechnung_")) || pending.length >= 20 };
 }
 
-const readAll = () => tx(ALL_STORES, "readonly", async (t) => ({
-  docs: await t.all<Doc>("docs"), files: new Map((await t.all<StoredFile>("files")).map((f) => [f.id, f.data])),
-  settings: await t.get<Settings>("settings", 1), audit: await t.all<AuditEntry>("audit"), last_no: await t.get<number>("meta", "last_no"),
-}));
-
-export interface Manifest { format: string; version: number; created_at: string; settings: Settings | null; last_no: number | null; docs: (Doc & { path?: string })[]; audit: AuditEntry[] }
+export interface Manifest { format: string; version: number; created_at: string; settings: Settings | null; last_no: number | null; docs: (Doc & { path?: string; original_paths?: string[] })[]; audit: AuditEntry[] }
 /** Alle Angaben ohne Dateien und Vorschaubilder, aus einem einzigen Stand der Datenbank. */
 export const manifest = (): Promise<Manifest> => tx(ALL_STORES, "readonly", async (t) => ({
   format: FORMAT, version: 1, created_at: new Date().toISOString(), settings: await t.get<Settings>("settings", 1) ?? null, last_no: await t.get<number>("meta", "last_no") ?? null,
@@ -41,17 +69,17 @@ export const manifest = (): Promise<Manifest> => tx(ALL_STORES, "readonly", asyn
 }));
 
 export async function buildBackup(): Promise<{ file: File; auditId: number; docs: number }> {
-  const d = await readAll();
-  const files: Zippable = {};
-  const docs = d.docs.map(({ thumb, ...m }) => {
-    const path = pathOf(m);
-    files[path] = [new Uint8Array(d.files.get(m.id)!), { level: 0 }];
-    if (thumb) files[`vorschau/${m.id}.jpg`] = [new Uint8Array(thumb), { level: 0 }];
-    return { ...m, path };
-  });
-  files["data.json"] = strToU8(JSON.stringify({ format: FORMAT, version: 1, created_at: new Date().toISOString(), settings: d.settings ?? null, last_no: d.last_no ?? null, docs, audit: d.audit }));
+  const m = await manifest();
   const stamp = `${todayBerlin()}_${new Date().toTimeString().slice(0, 5).replace(":", "")}`;
-  return { file: new File([zipSync(files) as BlobPart], `aktenwerk_${stamp}.zip`, { type: "application/zip" }), auditId: d.audit.at(-1)?.id ?? 0, docs: docs.length };
+  async function* entries(): AsyncGenerator<[string, Uint8Array]> {
+    for (const d of m.docs) {
+      yield* docFiles(d);
+      const thumb = (await get<Doc>("docs", d.id))?.thumb;
+      if (thumb) yield [`vorschau/${d.id}.jpg`, new Uint8Array(thumb)];
+    }
+    yield ["data.json", strToU8(JSON.stringify({ ...m, docs: m.docs.map((d) => ({ ...d, path: pathOf(d), original_paths: d.originals?.map((_, n) => originalPath(d, n)) })) }))];
+  }
+  return { file: await zipFile(entries(), `aktenwerk_${stamp}.zip`), auditId: m.audit.at(-1)?.id ?? 0, docs: m.docs.length };
 }
 export const markBackupDone = (auditId: number) => tx(["meta"], "readwrite", (t) => t.setMeta("last_backup", { at: new Date().toISOString(), auditId }));
 
@@ -70,10 +98,10 @@ export async function applyBackup(d: Manifest, files: Record<string, Uint8Array>
     await t.replaceEmpty(d.audit);
     if (d.settings) await t.setSettings(d.settings);
     if (d.last_no !== null) await t.setMeta("last_no", d.last_no);
-    for (const { path, ...m } of d.docs) {
+    for (const { path, original_paths, ...m } of d.docs) {
       if (!path || !files[path]) throw new UserError(`In der Sicherung fehlt die Datei zu „${m.title}“.`);
       const thumb = files[`vorschau/${m.id}.jpg`];
-      await t.addDoc({ ...m, thumb: thumb && buf(thumb) }, buf(files[path]));
+      await t.addDoc({ ...m, thumb: thumb && buf(thumb) }, buf(files[path]), original_paths?.filter((p) => files[p]).map((p) => buf(files[p])));
     }
     await t.audit("sicherung_eingespielt", "backup", null, { created_at: d.created_at });
     await t.setMeta("last_backup", { at: d.created_at, auditId: (d.audit.at(-1)?.id ?? 0) + 1 });
@@ -190,24 +218,28 @@ export async function importTeilewerk(data: ArrayBuffer): Promise<ImportResult> 
 export interface Check { ok: boolean; problems: string[]; docs: number; entries: number; lastHash: string | null; lastId: number | null; at: string }
 
 export async function verify(): Promise<Check> {
-  const d = await readAll();
+  const d = await manifest();
   const problems: string[] = [];
   let prev = GENESIS;
   const expected = new Map<number, string>();
+  const photos = new Map<number, string>();
   for (const [n, e] of d.audit.entries()) {
     if (e.id !== n + 1) { problems.push(`Protokoll: Vor Eintrag Nr. ${e.id} fehlt etwas.`); }
     if (e.prev !== prev) problems.push(`Protokoll: Die Kette ist bei Nr. ${e.id} unterbrochen.`);
     if (entryHash(e, e.prev) !== e.hash) problems.push(`Protokoll: Eintrag Nr. ${e.id} wurde nachträglich verändert.`);
     prev = e.hash;
     if (e.entity === "doc" && e.entity_id !== null && typeof e.details.sha256 === "string") expected.set(e.entity_id, e.details.sha256);
+    if (e.entity_id !== null && Array.isArray(e.details.originals)) photos.set(e.entity_id, e.details.originals.join());
     if (e.action === "teilewerk_uebernommen") for (const r of e.details.added as { id: number; sha256: string }[]) expected.set(r.id, r.sha256);
   }
   const byId = new Map(d.docs.map((x) => [x.id, x]));
   for (const x of d.docs) {
-    const f = d.files.get(x.id);
+    const f = await get<StoredFile>("files", x.id); // einzeln, damit der Arbeitsspeicher reicht
     if (!f) problems.push(`„${x.title}“: Die Datei fehlt.`);
-    else if (sha256Sync(f) !== x.sha256) problems.push(`„${x.title}“: Die Datei wurde verändert (Prüfsumme stimmt nicht).`);
+    else if (sha256Sync(f.data) !== x.sha256) problems.push(`„${x.title}“: Die Datei wurde verändert (Prüfsumme stimmt nicht).`);
     if (x.area !== "geschaeft") continue;
+    const now = (f?.originals ?? []).map((o) => sha256Sync(o)).join();
+    if (f && (now !== (photos.get(x.id) ?? "") || now !== (x.originals ?? []).map((o) => o.sha256).join())) problems.push(`„${x.title}“: Ein Originalfoto fehlt oder wurde verändert.`);
     if (!expected.has(x.id)) problems.push(`„${x.title}“ steht nicht im Protokoll.`);
     else if (expected.get(x.id) !== x.sha256) problems.push(`„${x.title}“ weicht vom Stand im Protokoll ab.`);
   }
@@ -234,18 +266,18 @@ export function docsCsv(docs: Doc[]): string {
 /** Nur geschäftliche Dokumente. Private stehen weder in der Liste noch im Protokoll mit Inhalt. */
 export async function buildYearExport(year: string): Promise<{ file: File; count: number; check: Check }> {
   const check = await verify();
-  const d = await readAll();
+  const d = await manifest();
   const docs = d.docs.filter((x) => x.area === "geschaeft" && x.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  const files: Record<string, Uint8Array> = {};
-  for (const x of docs) files[pathOf(x)] = new Uint8Array(d.files.get(x.id)!);
-  files[`dokumente_${year}.csv`] = strToU8(docsCsv(docs));
-  files["protokoll.json"] = strToU8(JSON.stringify(d.audit, null, 1));
-  files["pruefung.txt"] = strToU8(checkReport(check));
-  files["verfahrensdokumentation.md"] = strToU8(verfahrensdokumentation(await loadSettings()));
-  files["pruefsummen.sha256"] = strToU8(Object.keys(files).sort().map((n) => `${sha256Sync(files[n])}  ${n}`).join("\n") + "\n");
-  const zip: Zippable = {};
-  for (const [n, b] of Object.entries(files)) zip[n] = [b, { level: /\.(pdf|jpg)$/.test(n) ? 0 : 6 }];
-  return { file: new File([zipSync(zip) as BlobPart], `Aktenwerk_${year}_${todayBerlin()}.zip`, { type: "application/zip" }), count: docs.length, check };
+  const texts: [string, string][] = [[`dokumente_${year}.csv`, docsCsv(docs)], ["protokoll.json", JSON.stringify(d.audit, null, 1)], ["pruefung.txt", checkReport(check)],
+    ["verfahrensdokumentation.md", verfahrensdokumentation(await loadSettings())]];
+  const sums: string[] = [];
+  const sum = (e: [string, Uint8Array]) => { sums.push(`${sha256Sync(e[1])}  ${e[0]}`); return e; };
+  async function* entries(): AsyncGenerator<[string, Uint8Array]> {
+    for (const x of docs) for await (const e of docFiles(x)) yield sum(e);
+    for (const [n, t] of texts) yield sum([n, strToU8(t)]);
+    yield ["pruefsummen.sha256", strToU8(sums.join("\n") + "\n")];
+  }
+  return { file: await zipFile(entries(), `Aktenwerk_${year}_${todayBerlin()}.zip`), count: docs.length, check };
 }
 
 /** Summe der gültigen Ausgangsrechnungen eines Jahres (Stornos zählen negativ). */

@@ -5,6 +5,7 @@ import { isInstalled, saveFile, storageInfo } from "../lib/device";
 import { dateTime, todayBerlin } from "../lib/format";
 import { allDocs, loadSettings, nextNumber, saveSettings } from "../lib/store";
 import type { Settings } from "../lib/types";
+import { verfahrensdokumentation } from "../lib/verfahren";
 import { CopyButton, Link, Notice, useAction, useApp, useData } from "../ui";
 
 function ZipButton({ label, busy, onFile }: { label: string; busy: boolean; onFile: (f: File) => void }) {
@@ -119,6 +120,7 @@ export function ArchivePage() {
   const [check, setCheck] = useState<Check | null>(null);
   const [year, setYear] = useState(todayBerlin().slice(0, 4));
   const [exp, setExp] = useState<{ file: File; count: number } | null>(null);
+  const { data: doku } = useData(async () => verfahrensdokumentation(await loadSettings()));
   const { data: years } = useData(async () => [...new Set([todayBerlin().slice(0, 4), ...(await allDocs()).filter((d) => d.area === "geschaeft").map((d) => d.date.slice(0, 4))])].sort().reverse());
   return (
     <>
@@ -136,14 +138,19 @@ export function ArchivePage() {
           </div>
         )}
       </div>
+      <h2>Verfahrensdokumentation</h2>
+      <div className="card">
+        <p>Vorlage mit dem Ablauf für ersetzendes Scannen. Kopiere sie zum Beispiel in Notizen, Pages oder Word, fülle die Stellen in eckigen Klammern aus und lege sie als PDF im Ordner „Sonstiges“ ab.</p>
+        {doku && <CopyButton text={doku} label="Vorlage kopieren" />}
+      </div>
       <h2>Jahres-Export</h2>
       <div className="card">
-        <p className="hint">ZIP mit allen geschäftlichen Dokumenten, Liste (CSV), Protokoll, Prüfsummen und Verfahrensdokumentation. Für Steuerberater oder Finanzamt. Private Dokumente sind nicht dabei.</p>
+        <p className="hint">ZIP mit allen geschäftlichen Dokumenten, Liste (CSV), Protokoll, Prüfsummen und der leeren Vorlage der Verfahrensdokumentation. Für Steuerberater oder Finanzamt. Private Dokumente sind nicht dabei.</p>
         <div className="field"><select value={year} aria-label="Jahr" onChange={(e) => { setYear(e.target.value); setExp(null); }}>{years?.map((y) => <option key={y}>{y}</option>)}</select></div>
         {!exp ? <button type="button" className="wide" disabled={busy} onClick={() => void run(async () => setExp(await buildYearExport(year)))}>Export erstellen</button>
           : <button type="button" className="wide" disabled={busy} onClick={() => void run(async () => { await saveFile(exp.file); })}>Jetzt speichern ({exp.count} Dokumente)</button>}
       </div>
-      <p className="hint">Der Schutz wirkt innerhalb der App. Wer die App oder ihre Daten löscht, umgeht ihn. Ob das für dich ausreicht, klärst du am besten mit einem Steuerberater. In der Verfahrensdokumentation musst du die Stellen [bitte ergänzen] selbst ausfüllen.</p>
+      <p className="hint">Der Schutz wirkt innerhalb der App. Wer die App oder ihre Daten löscht, umgeht ihn. Ob das für dich ausreicht, klärst du am besten mit einem Steuerberater. </p>
     </>
   );
 }

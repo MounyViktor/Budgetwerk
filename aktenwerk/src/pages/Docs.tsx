@@ -150,6 +150,7 @@ function DocView({ doc: d, file, cancelledBy, original, reload }: { doc: Doc; fi
   const [reason, setReason] = useState<string | null>(null);
   const [v, setV] = useState<DocInput>({ area: d.area, category: d.category, title: d.title, partner: d.partner, date: d.date, amount: amountText(d.amount_cents), number: d.number, note: d.note });
   const pages = useMemo(() => (d.type === "image/jpeg" ? [new Uint8Array(file.data)] : d.source === "scan" ? jpegsInPdf(file.data) : []), [d.type, d.source, file.data]);
+  const [photos, setPhotos] = useState(false);
   const xml = useMemo(() => (d.type === "application/xml" ? parseEInvoice(file.data) : null), [d.type, file.data]);
   const c = category(d.area, d.category);
   const keep = keepUntil(d);
@@ -168,10 +169,12 @@ function DocView({ doc: d, file, cancelledBy, original, reload }: { doc: Doc; fi
       })}>Öffnen, teilen oder drucken</button>
       {xml && <EInvoiceCard e={xml} />}
       {pages.length > 0 && <div className="pages">{pages.map((p, i) => <JpegImage key={i} data={p} alt={`Seite ${i + 1}`} />)}</div>}
+      {!!file.originals?.length && <button type="button" className="secondary wide" aria-expanded={photos} onClick={() => setPhotos(!photos)}>{photos ? "Originalfoto ausblenden" : "Originalfoto ansehen"}</button>}
+      {photos && <div className="pages">{file.originals!.map((p, i) => <JpegImage key={i} data={p} alt={`Originalfoto Seite ${i + 1}`} />)}</div>}
       {!edit && (
         <div className="card list">
           {([["Bereich", AREA_LABEL[d.area]], ["Ordner", c.label], ["Von / mit", d.partner], ["Datum", date(d.date)], ["Betrag", d.amount_cents === null ? "" : euro(d.amount_cents)], ["Nummer", d.number],
-            ["Aufbewahren mindestens bis", keep ?? ""], ["Notiz", d.note], ["Abgelegt", dateTime(d.created_at)], ["Datei", `${d.file_name} · ${(d.size / 1024).toFixed(0)} KB`]] as const)
+            ["Aufbewahren mindestens bis", keep ?? ""], ["Notiz", d.note], ["Ablage-Nr.", String(d.id)], ["Abgelegt", dateTime(d.created_at)], ["Lesbar und vollständig", d.checked_at ? `bestätigt ${dateTime(d.checked_at)}` : ""], ["Datei", `${d.file_name} · ${(d.size / 1024).toFixed(0)} KB`]] as const)
             .filter(([, x]) => x).map(([l, x]) => <div key={l} className="listrow"><span className="muted small">{l}</span><span className="right pre">{x}</span></div>)}
           {original && <div className="listrow"><span className="muted small">Storniert Rechnung</span><Link to={`/dokument/${original.id}`}>{original.number}</Link></div>}
         </div>

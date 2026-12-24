@@ -2,15 +2,15 @@
 // Jedes Dokument ist dort eine eigene, normal lesbare Datei, dazu data.json mit Angaben, Einstellungen und Protokoll.
 // Geschäftliche Dateien werden in Dropbox nie überschrieben oder gelöscht. Private verschwinden dort, wenn sie hier gelöscht werden.
 import * as dbx from "../../../src/lib/dropbox";
-import { applyBackup, manifest, markBackupDone, pathOf, type Manifest } from "./archive";
+import { applyBackup, manifest, markBackupDone, originalPath, pathOf, type Manifest } from "./archive";
 import { get, tx } from "./db";
 import { todayBerlin } from "./format";
 import { UserError } from "./store";
-import type { AuditEntry, Doc, StoredFile } from "./types";
+import type { AuditEntry, StoredFile } from "./types";
 
 dbx.setKeyPrefix("aw"); // eigener Zugang, unabhängig von Budgetwerk
 
-interface CloudState { folder: string | null; rev: string | null; files: Record<number, string>; auditId: number; lastAt: string | null; withPrivate: boolean; dirty?: boolean }
+interface CloudState { folder: string | null; rev: string | null; /** Schlüssel: Dokument-Nr., bei Originalfotos „Nr.:Seite“ */ files: Record<string, string>; auditId: number; lastAt: string | null; withPrivate: boolean; dirty?: boolean }
 const empty = (): CloudState => ({ folder: null, rev: null, files: {}, auditId: -1, lastAt: null, withPrivate: true });
 const load = async (): Promise<CloudState> => ({ ...empty(), ...(await get<CloudState>("meta", "dropbox")) });
 const save = (s: CloudState) => tx(["meta"], "readwrite", (t) => t.setMeta("dropbox", s));
@@ -49,22 +49,28 @@ async function once() {
     s.folder ??= newFolder();
     await save(s);
     const docs = m.docs.filter((d) => s.withPrivate || d.area === "geschaeft");
-    const open = docs.filter((d) => !s.files[d.id]);
+    const open = docs.filter((d) => !s.files[d.id] || d.originals?.some((_, i) => !s.files[`${d.id}:${i}`]));
     for (const [n, d] of open.entries()) {
       set({ progress: `${n + 1} von ${open.length}` });
       const f = await get<StoredFile>("files", d.id);
       if (!f) continue; // inzwischen gelöscht
-      s.files[d.id] = await uploadDoc(s.folder, d, f.data);
-      await save(s); // nach jeder Datei: Bricht iOS ab, geht es beim nächsten Mal hier weiter
+      const put = async (key: string, path: string, sha: string, data: ArrayBuffer) => {
+        if (s.files[key]) return;
+        s.files[key] = await uploadFile(s.folder!, path, sha, data);
+        await save(s);
+      };
+      await put(String(d.id), pathOf(d), d.sha256, f.data);
+      for (const [i, o] of (d.originals ?? []).entries()) await put(`${d.id}:${i}`, originalPath(d, i), o.sha256, f.originals![i]);
+      // Gespeichert wird nach jeder Datei: Bricht iOS ab, geht es beim nächsten Mal hier weiter
     }
     const keep = new Set(docs.map((d) => d.id));
     for (const [id, path] of Object.entries(s.files)) {
-      if (keep.has(Number(id)) || !path.startsWith("Privat/")) continue;
+      if (keep.has(Number(id.split(":")[0])) || !path.startsWith("Privat/")) continue;
       await dbx.remove(`${s.folder}/${path}`);
-      delete s.files[Number(id)];
+      delete s.files[id];
       await save(s);
     }
-    const body = new TextEncoder().encode(JSON.stringify({ ...m, docs: docs.map((d) => ({ ...d, path: s.files[d.id] })) })).buffer as ArrayBuffer;
+    const body = new TextEncoder().encode(JSON.stringify({ ...m, docs: docs.map((d) => ({ ...d, path: s.files[d.id], original_paths: d.originals?.map((_, i) => s.files[`${d.id}:${i}`]) })) })).buffer as ArrayBuffer;
     try {
       s.rev = await dbx.upload(`${s.folder}/data.json`, body, s.rev);
     } catch (e) {
@@ -93,15 +99,14 @@ async function once() {
   }
 }
 
-async function uploadDoc(folder: string, d: Doc, data: ArrayBuffer): Promise<string> {
-  const path = pathOf(d);
+async function uploadFile(folder: string, path: string, sha256: string, data: ArrayBuffer): Promise<string> {
   try {
     await dbx.upload(`${folder}/${path}`, data, null);
     return path;
   } catch (e) {
     if (!(e instanceof dbx.DropboxConflict)) throw e;
     // Dort liegt schon etwas anderes unter dem Namen: nie überschreiben, sondern mit Prüfsumme im Namen daneben legen.
-    const other = path.replace(/(\.[^./]+)$/, `_${d.sha256.slice(0, 12)}$1`);
+    const other = path.replace(/(\.[^./]+)$/, `_${sha256.slice(0, 12)}$1`);
     await dbx.upload(`${folder}/${other}`, data, "overwrite"); // gleicher Name = gleicher Inhalt
     return other;
   }
@@ -144,11 +149,11 @@ export async function restoreFromCloud(b: CloudBackup): Promise<number> {
   try {
     for (const [n, d] of b.manifest.docs.entries()) {
       set({ busy: true, progress: `${n + 1} von ${b.docs}` });
-      files[d.path!] = new Uint8Array((await dbx.download(`${b.folder}/${d.path}`)).data);
+      for (const p of [d.path!, ...(d.original_paths ?? [])]) files[p] = new Uint8Array((await dbx.download(`${b.folder}/${p}`)).data);
     }
     const n = await applyBackup(b.manifest, files);
     const { withPrivate } = status;
-    await save({ folder: b.folder, rev: b.rev, files: Object.fromEntries(b.manifest.docs.map((d) => [d.id, d.path!])), auditId: b.manifest.audit.at(-1)?.id ?? 0, lastAt: b.at, withPrivate });
+    await save({ folder: b.folder, rev: b.rev, files: Object.fromEntries(b.manifest.docs.flatMap((d) => [[String(d.id), d.path!], ...(d.original_paths ?? []).map((p, i) => [`${d.id}:${i}`, p])])), auditId: b.manifest.audit.at(-1)?.id ?? 0, lastAt: b.at, withPrivate });
     return n;
   } finally { set({ busy: false, progress: "" }); }
 }

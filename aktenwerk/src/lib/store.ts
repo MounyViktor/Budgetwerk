@@ -12,7 +12,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // --- Dokumente ---
 
 export interface DocInput { area: Area; category: string; title: string; partner: string; date: string; amount: string; number: string; note: string }
-export interface FileInput { name: string; type: string; data: ArrayBuffer; thumb?: ArrayBuffer; source: Doc["source"] }
+export interface FileInput { name: string; type: string; data: ArrayBuffer; thumb?: ArrayBuffer; source: Doc["source"]; /** nur Scans: Fotos ohne Bearbeitung, eins je Seite */ originals?: ArrayBuffer[]; checked?: boolean }
 
 function read(i: DocInput) {
   if (!CATEGORIES[i.area]?.some((c) => c.id === i.category)) throw new UserError("Bitte einen Ordner wählen.");
@@ -54,11 +54,14 @@ export async function claimNumber(t: Tx, number: string, exceptId?: number) {
 
 export async function addDoc(i: DocInput, f: FileInput): Promise<number> {
   const d = read(i);
+  const paper = f.source === "scan" && d.area === "geschaeft";
+  if (paper && !f.checked) throw new UserError("Bitte bestätigen, dass der Scan lesbar und vollständig ist.");
+  if (paper && !f.originals?.length) throw new UserError("Das Originalfoto fehlt. Bitte neu scannen.");
   return tx(["docs", "files", "audit", "meta"], "readwrite", async (t) => {
     if (d.category === "rechnung_aus") await claimNumber(t, d.number);
     const ts = now();
-    const doc = await t.addDoc({ ...d, file_name: f.name, type: f.type, source: f.source, thumb: f.thumb, created_at: ts, updated_at: ts }, f.data);
-    await t.audit("dokument_abgelegt", "doc", doc.id, logFor(doc, { sha256: doc.sha256, file: f.name, source: f.source, data: fields(doc) }));
+    const doc = await t.addDoc({ ...d, file_name: f.name, type: f.type, source: f.source, thumb: f.thumb, ...(paper && { checked_at: ts }), created_at: ts, updated_at: ts }, f.data, paper ? f.originals : undefined);
+    await t.audit("dokument_abgelegt", "doc", doc.id, logFor(doc, { sha256: doc.sha256, file: f.name, source: f.source, data: fields(doc), ...(paper && { originals: doc.originals!.map((o) => o.sha256), checked: true }) }));
     return doc.id;
   });
 }
@@ -99,6 +102,12 @@ export async function deletePrivateDoc(id: number) {
     await t.deleteDoc(id);
     await t.audit("dokument_geloescht", "doc", id, { area: "privat" });
   });
+}
+
+/** Schon abgelegt? Gleicher Bereich, Tag und Betrag, zum Beispiel aus Teilewerk übernommen. */
+export async function findSimilar(i: DocInput): Promise<Doc | undefined> {
+  const cents = parseEuro(i.amount.trim() || "x");
+  return cents === null ? undefined : (await all<Doc>("docs")).find((d) => !d.voided_at && d.area === i.area && d.date === i.date && d.amount_cents === cents);
 }
 
 /** Rechnungen und Buchungsbelege: 8 Jahre ab Ende des Kalenderjahres (§ 147 AO, § 14b UStG). */

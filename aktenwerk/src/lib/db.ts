@@ -44,18 +44,21 @@ export class Tx {
   setSettings(value: object) { return req(this.t.objectStore("settings").put(value, 1)); }
 
   /** Dokument samt Datei anlegen. Die Prüfsumme entsteht hier, eine mitgebrachte (Sicherung) muss stimmen. */
-  async addDoc(doc: Omit<Doc, "id" | "sha256" | "size"> & { id?: number; sha256?: string }, data: ArrayBuffer): Promise<Doc> {
+  async addDoc(doc: Omit<Doc, "id" | "sha256" | "size"> & { id?: number; sha256?: string }, data: ArrayBuffer, photos?: ArrayBuffer[]): Promise<Doc> {
     const sha256 = sha256Sync(data);
     if (doc.sha256 && doc.sha256 !== sha256) throw new Error(`Die Datei zu „${doc.title}“ ist beschädigt (Prüfsumme stimmt nicht).`);
-    const full = { ...doc, sha256, size: data.byteLength };
+    const originals = photos?.length ? photos.map((p) => ({ sha256: sha256Sync(p), size: p.byteLength })) : undefined;
+    if (doc.originals && JSON.stringify(doc.originals.map((o) => o.sha256)) !== JSON.stringify(originals?.map((o) => o.sha256))) throw new Error(`Ein Originalfoto zu „${doc.title}“ fehlt oder ist beschädigt.`);
+    const full = { ...doc, sha256, size: data.byteLength, ...(originals && { originals }) };
     const id = await req(this.t.objectStore("docs").add(full)) as number;
-    await req(this.t.objectStore("files").add({ id, data } satisfies StoredFile));
+    await req(this.t.objectStore("files").add({ id, data, ...(originals && { originals: photos }) } satisfies StoredFile));
     return { ...full, id } as Doc;
   }
   async putDoc(doc: Doc) {
     const old = await this.get<Doc>("docs", doc.id);
     if (!old) throw new Error("Dokument nicht gefunden.");
     if (old.sha256 !== doc.sha256) throw new Error("GoBD: Die Datei eines gespeicherten Dokuments kann nicht ersetzt werden.");
+    if (JSON.stringify(old.originals) !== JSON.stringify(doc.originals) || old.checked_at !== doc.checked_at) throw new Error("GoBD: Originalfotos und Prüfvermerk können nicht geändert werden.");
     if (old.area === "geschaeft" && doc.area !== "geschaeft") throw new Error("GoBD: Geschäftliche Dokumente können nicht nach „Privat“ verschoben werden.");
     if (old.voided_at && !doc.voided_at) throw new Error("GoBD: Ein Storno kann nicht zurückgenommen werden.");
     await req(this.t.objectStore("docs").put(doc));

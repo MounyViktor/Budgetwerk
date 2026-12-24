@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { encodePage, normalizePhoto, readPhoto } from "../lib/device";
-import { todayBerlin } from "../lib/format";
 import { amountDe, parseEInvoice } from "../lib/einvoice";
 import { detectPage, enhance, FULL, pagesToPdf, rotate90, validQuad, warp, type Filter, type Quad } from "../lib/scan";
-import { addDoc, UserError, type DocInput, type FileInput } from "../lib/store";
+import { addDoc, findSimilar, UserError, type DocInput, type FileInput } from "../lib/store";
 import { CATEGORIES } from "../lib/types";
 import { JpegImage, Notice, useAction, useApp } from "../ui";
 import { DocFields } from "./Docs";
@@ -30,15 +29,16 @@ function useLeaveWarning(on: boolean) {
 }
 
 export function ScanPage({ preset }: { preset: string | null }) {
-  const { area, go, setArea } = useApp();
+  const { area, go, setArea, show } = useApp();
   const { busy, run } = useAction();
   const [pages, setPages] = useState<PageState[]>([]);
   const [queue, setQueue] = useState<PageState[]>([]);
   const [file, setFile] = useState<FileInput | null>(null);
   const [v, setV] = useState<DocInput>(() => ({
     area, category: preset && CATEGORIES[area].some((c) => c.id === preset) ? preset : area === "geschaeft" ? "rechnung_ein" : "rechnung",
-    title: "", partner: "", date: todayBerlin(), amount: "", number: "", note: "",
+    title: "", partner: "", date: "", amount: "", number: "", note: "",
   }));
+  const [checked, setChecked] = useState(false);
   useLeaveWarning(pages.length > 0 || queue.length > 0 || !!file);
 
   const pick = (list: FileList | null) => {
@@ -81,22 +81,30 @@ export function ScanPage({ preset }: { preset: string | null }) {
     const p = queue[0];
     return <Crop key={p.key} page={p} more={queue.length - 1} onCancel={() => setQueue(queue.slice(1))} onDone={(d) => {
       setPages((all) => (all.some((x) => x.key === d.key) ? all.map((x) => (x.key === d.key ? d : x)) : [...all, d]));
+      setChecked(false);
       setQueue((q) => q.slice(1));
     }} />;
   }
 
-  const save = () => run(async () => {
+  const save = (next: boolean) => run(async () => {
+    const twin = await findSimilar(v);
+    if (twin && !window.confirm(`„${twin.title}“ hat dasselbe Datum und denselben Betrag. Trotzdem noch einmal ablegen?`)) return;
     let f = file;
     if (!f) {
       const data = await pagesToPdf(pages.map((p) => p.out!), v.title.trim() || "Scan");
-      f = { name: `scan_${v.date}.pdf`, type: "application/pdf", data, thumb: pages[0].out!.thumb, source: "scan" };
+      f = { name: `scan_${v.date}.pdf`, type: "application/pdf", data, thumb: pages[0].out!.thumb, source: "scan", checked, originals: await Promise.all(pages.map((p) => p.blob.arrayBuffer())) };
     }
     const id = await addDoc(v, f);
     setArea(v.area);
-    go(`/dokument/${id}`, { ok: "Abgelegt." });
+    if (!next) { go(`/dokument/${id}`, { ok: "Abgelegt." }); return; }
+    // Bereich und Ordner bleiben für den nächsten Beleg, alles andere wird leer.
+    setPages([]); setFile(null); setChecked(false);
+    setV({ ...v, title: "", partner: "", date: "", amount: "", number: "", note: "" });
+    show({ ok: `Abgelegt als Nr. ${id}. Weiter mit dem nächsten.` });
   });
   const move = (i: number) => setPages((a) => { const b = [...a]; [b[i - 1], b[i]] = [b[i], b[i - 1]]; return b; });
   const has = pages.length > 0 || file;
+  const paper = pages.length > 0 && v.area === "geschaeft";
 
   return (
     <>
@@ -127,10 +135,13 @@ export function ScanPage({ preset }: { preset: string | null }) {
       {file && <div className="card spread"><span>📄 <strong>{file.name}</strong><span className="muted small block">{(file.data.byteLength / 1024).toFixed(0)} KB, wird unverändert abgelegt</span></span>
         <button type="button" className="danger small" aria-label="Datei entfernen" onClick={() => setFile(null)}>✕</button></div>}
       {has && (
-        <form className="card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); void save((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "weiter"); }}>
           <DocFields value={v} onChange={setV} />
-          {v.area === "geschaeft" && <p className="hint">Geschäftliche Dokumente lassen sich danach nicht mehr löschen, nur stornieren. Prüfe vorher, ob alles lesbar ist.</p>}
-          <button type="submit" className="wide" disabled={busy}>{busy ? "Wird abgelegt …" : "Ablegen"}</button>
+          {v.area === "geschaeft" && <p className="hint">Geschäftliche Dokumente lassen sich danach nicht mehr löschen, nur stornieren.</p>}
+          {paper && <label className="check"><input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} /><span>Mit dem Papier verglichen: lesbar und vollständig, auch die Rückseite</span></label>}
+          {paper && <p className="hint">Das ganze Foto wird ohne Zuschnitt und Filter mitgespeichert.</p>}
+          <button type="submit" value="weiter" className="wide" disabled={busy}>{busy ? "Wird abgelegt …" : "Ablegen und nächster Beleg"}</button>
+          <button type="submit" value="fertig" className="secondary wide" style={{ marginTop: 10 }} disabled={busy}>Ablegen und ansehen</button>
         </form>
       )}
     </>

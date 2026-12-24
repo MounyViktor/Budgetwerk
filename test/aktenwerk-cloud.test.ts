@@ -103,6 +103,23 @@ it("überschreibt nie die Ablage eines anderen Geräts", async () => {
   expect(docFiles()).toHaveLength(4); // im neuen Ordner liegt wieder alles, der alte bleibt unberührt
 });
 
+it("kopiert Originalfotos mit, setzt dazwischen fort und stellt sie wieder her", async () => {
+  await addDoc(input("geschaeft", "Bon"), { name: "s.pdf", type: "application/pdf", data: data("scan"), source: "scan", checked: true, originals: [data("f1"), data("f2")] });
+  failAfter = 2;
+  await syncCloud();
+  failAfter = Infinity;
+  await syncCloud();
+  expect(uploads.filter((u) => !u.endsWith("data.json"))).toHaveLength(3);
+  const before = await allDocs();
+  await resetForTests();
+  await restoreFromCloud((await listCloudBackups())[0]);
+  expect(await allDocs()).toEqual(before);
+  expect((await verify()).problems).toEqual([]);
+  uploads.length = 0;
+  await syncCloud();
+  expect(uploads.filter((u) => !u.endsWith("data.json"))).toEqual([]);
+});
+
 it("lässt Private auf Wunsch weg und zählt das nicht als volle Sicherung", async () => {
   await add("geschaeft", "Beleg");
   await add("privat", "Pass");

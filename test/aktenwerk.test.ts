@@ -5,7 +5,7 @@ import { all, get, rawForTests, resetForTests, tx } from "../aktenwerk/src/lib/d
 import { sha256Sync } from "../aktenwerk/src/lib/hash";
 import { detectPage, enhance, FULL, jpegsInPdf, pagesToPdf, rotate90, validQuad, warp, type Img, type Quad } from "../aktenwerk/src/lib/scan";
 import {
-  addDoc, allDocs, cancelInvoice, createInvoice, deletePrivateDoc, filterDocs, loadSettings, nextNumber, parseSale, saveSettings, updateDoc, voidDoc, type DocInput, type InvoiceInput,
+  addDoc, allDocs, cancelInvoice, createInvoice, deletePrivateDoc, filterDocs, findSimilar, loadSettings, nextNumber, parseSale, saveSettings, updateDoc, voidDoc, type DocInput, type InvoiceInput,
 } from "../aktenwerk/src/lib/store";
 import { EMPTY_SETTINGS, type Doc, type StoredFile } from "../aktenwerk/src/lib/types";
 import { createPart, createSale, importInvoices, saveSettings as twSave } from "../teilewerk/src/lib/business";
@@ -132,6 +132,34 @@ describe("Sicherung und Export", () => {
     await resetForTests();
     await expect(restoreBackup(zipSync({ ...files, [name]: new Uint8Array(pdf("kaputt")) }).buffer as ArrayBuffer)).rejects.toThrow(/beschädigt/);
     expect(await allDocs()).toEqual([]);
+  });
+
+  it("Scans: Originalfoto und Bestätigung sind Pflicht, geschützt, geprüft und in Sicherung und Export", async () => {
+    const scan = { ...file(), source: "scan" as const, originals: [pdf("foto1"), pdf("foto2")] };
+    await expect(addDoc(input(), scan)).rejects.toThrow(/bestätigen/);
+    await expect(addDoc(input(), { ...scan, checked: true, originals: [] })).rejects.toThrow(/Originalfoto/);
+    const id = await addDoc(input(), { ...scan, checked: true });
+    const d = await doc(id);
+    expect(d.checked_at).toBeTruthy();
+    await updateDoc(id, input({ amount: "13" }));
+    await expect(tx(["docs"], "readwrite", (t) => t.putDoc({ ...d, originals: undefined }))).rejects.toThrow(/Originalfotos/);
+    expect((await findSimilar(input({ amount: "13,00" })))?.id).toBe(id);
+    expect(await findSimilar(input({ amount: "" }))).toBeUndefined();
+    expect((await verify()).problems).toEqual([]);
+    const ex = unzipSync(new Uint8Array(await (await buildYearExport("2026")).file.arrayBuffer()));
+    expect(Object.keys(ex).filter((n) => n.includes("Originalfoto"))).toHaveLength(2);
+    expect(strFromU8(ex["pruefsummen.sha256"])).toMatch(/Originalfoto-2/);
+    const zip = await (await buildBackup()).file.arrayBuffer();
+    const { [Object.keys(unzipSync(new Uint8Array(zip))).find((n) => n.includes("foto-2"))!]: _weg, ...rest } = unzipSync(new Uint8Array(zip));
+    await resetForTests();
+    await expect(restoreBackup(zipSync(rest).buffer as ArrayBuffer)).rejects.toThrow(/Originalfoto/);
+    await restoreBackup(zip);
+    expect((await get<StoredFile>("files", id))!.originals).toHaveLength(2);
+    expect((await verify()).problems).toEqual([]);
+    const t = (await rawForTests()).transaction("files", "readwrite");
+    t.objectStore("files").put({ id, data: pdf(), originals: [pdf("foto1"), pdf("falsch")] });
+    await new Promise<void>((r) => { t.oncomplete = () => r(); });
+    expect((await verify()).problems.join()).toMatch(/Originalfoto/);
   });
 
   it("Jahres-Export enthält nur Geschäftliches mit stimmigen Prüfsummen", async () => {

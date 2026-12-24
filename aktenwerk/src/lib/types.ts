@@ -55,6 +55,10 @@ export interface Doc {
   sha256: string;
   source: "scan" | "datei" | "erstellt" | "teilewerk";
   thumb?: ArrayBuffer;
+  /** Ersetzendes Scannen: das ganze Foto je Seite, ohne Zuschnitt und Filter. Die Bilder liegen in `files`. */
+  originals?: { sha256: string; size: number }[];
+  /** Zeitpunkt, zu dem „lesbar und vollständig“ bestätigt wurde */
+  checked_at?: string;
   /** Storniert statt gelöscht: bleibt gespeichert, zählt aber nicht mehr. */
   voided_at?: string;
   void_reason?: string;
@@ -67,7 +71,7 @@ export interface Doc {
   created_at: string;
   updated_at: string;
 }
-export interface StoredFile { id: number; data: ArrayBuffer }
+export interface StoredFile { id: number; data: ArrayBuffer; originals?: ArrayBuffer[] }
 
 export interface InfoEntry { label: string; value: string }
 export interface Settings {
