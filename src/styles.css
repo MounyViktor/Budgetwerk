@@ -643,5 +643,5 @@ button.undo { font-size: 18px; min-height: 34px; padding: 2px 8px; color: var(--
 .twnav-logo { width: 34px; height: 34px; border-radius: 50%; background: #FFF; flex: 0 0 auto; }
 .twnav-items { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; }
 .twnav-items::-webkit-scrollbar { display: none; }
-.twnav-items a { flex: 0 0 auto; padding: 7px 13px; border-radius: 999px; background: #2A2A2A; color: #B3B3B3; text-decoration: none; font-size: 14px; font-weight: 500; transition: background .2s, color .2s; }
+.twnav-items a { flex: 0 0 auto; padding: 7px 10px; border-radius: 999px; background: #2A2A2A; color: #B3B3B3; text-decoration: none; font-size: 14px; font-weight: 500; transition: background .2s, color .2s; }
 .twnav-items a.on { background: #FFF; color: #121212; font-weight: 700; }

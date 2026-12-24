@@ -30,12 +30,26 @@ Keine Bankverbindung: Konten werden von Hand angelegt, alle Daten bleiben auf de
 - Animationen: zählende Beträge, Ring-Diagramm, kippende Kontokarten mit Glanz, Blätter von unten, Konfetti beim Sparen.
   Mit „Bewegung reduzieren“ in iOS werden sie abgeschaltet.
 
+## Aktenwerk (eigene App)
+
+Dokumente scannen, sortieren und aufbewahren, getrennt nach **Geschäftlich** und **Privat**. Quellcode in `aktenwerk/`,
+gebaut nach `dist/aktenwerk`, veröffentlicht unter <https://mounyviktor.github.io/Budgetwerk/aktenwerk/>.
+Eigenes Icon, eigener Service Worker, eigene Datenbank (`aktenwerk`) und eigene Sicherung. Die Adresse nicht ändern: Daran hängt der Speicher am iPhone.
+
+- **Scannen:** Kamera oder Bilder, Blattkanten werden erkannt und entzerrt, mehrere Seiten werden ein PDF. Vorhandene PDFs werden unverändert abgelegt.
+- **Erstellen:** Rechnungen mit fortlaufender Nummer und Storno, Gewährleistungsverkürzung, leere Vorlagen.
+- **Info:** Angaben zum Kopieren.
+- **GoBD-orientiert:** Geschäftliche Dokumente lassen sich in der App weder löschen noch ersetzen (nur stornieren), Prüfsummen, Protokoll als Hash-Kette, Prüfung, Jahres-Export mit Verfahrensdokumentation. Kein Zertifikat; der Schutz wirkt nur innerhalb der App.
+- **Private Dokumente** sind löschbar und stehen weder im Protokoll mit Inhalt noch im Jahres-Export.
+- **Übernahme aus Teilewerk:** Teilewerk → Mehr → Alte Rechnungen und Belege → Umzugsdatei, dann in Aktenwerk unter Mehr einspielen. Beliebig oft wiederholbar.
+- Lokal: `npx vite --config aktenwerk/vite.config.ts`
+
 ## Teilewerk in Budgetwerk
 
-Teilewerk ist ein Bereich von Budgetwerk (eigener Reiter, Adressen `#/teilewerk/…`),
-mit Budgetwerks Navigation und Design. Der Quellcode kommt beim Build aus dem Repo MounyViktor/Teilewerk
-(`teilewerk/`, nicht eingecheckt); eingebunden werden `TeilewerkContent` und `themes/werkstatt.css`.
-Teilewerk nutzt seine eigene Datenbank im Browser, getrennt von Budgetwerk. Das GoBD-Archiv von Teilewerk (Prüfsummen, Hash-Kette, Prüfer-Export) liegt unter Teilewerk → Mehr → Archiv und Prüfung (`#/teilewerk/archiv`). Gebaut wird bei jedem Push und täglich.
+Teilewerk (Lager und Verkäufe) ist ein Bereich von Budgetwerk (eigener Reiter, Adressen `#/teilewerk/…`).
+Der gesamte Quellcode liegt im Repo MounyViktor/Teilewerk und kommt beim Build von dort (`teilewerk/`, nicht eingecheckt);
+eingebunden wird `TeilewerkSection` aus `teilewerk/src/embed.tsx`.
+Teilewerk nutzt seine eigene Datenbank im Browser, getrennt von Budgetwerk.
 Lokal: `git clone https://github.com/MounyViktor/Teilewerk.git teilewerk` und `teilewerk/public/form-logo.png` nach `public/` kopieren.
 Das runde Logo (`public/logo-rund.png`) liegt schwarz-weiß in Budgetwerk.
 

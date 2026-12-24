@@ -8,6 +8,7 @@ import { loadAll } from "../lib/load";
 import { loadTasks } from "../lib/store";
 import { all as twAll } from "../../teilewerk/src/lib/db";
 import { backupStatus as twBackupStatus } from "../../teilewerk/src/lib/backup";
+import { salesOfYear } from "../../teilewerk/src/lib/sales";
 import type { Invoice, Part, Sale } from "../../teilewerk/src/lib/types";
 import { BankLogo, Donut, Link, Money, Sheet, useData } from "../ui";
 
@@ -40,10 +41,8 @@ export function Dashboard() {
   const tlist = tasks?.tasks ?? [];
   const todayOpen = tlist.filter((t) => t.date === t0 && !t.done).length;
   const overdue = tlist.filter((t) => !t.done && t.date && t.date < t0).length;
-  const berlinYear = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric" }).format(new Date(iso));
-  const noInvoice = werk ? werk.sales.filter((x) => !werk.invoices.some((i) => i.sale_id === x.id)).length : 0;
   const lager = werk ? werk.parts.filter((p) => p.status === "lager") : [];
-  const umsatz = werk ? werk.invoices.filter((i) => berlinYear(i.issued_at) === t0.slice(0, 4)).reduce((a, i) => a + i.total_cents, 0) : 0;
+  const sold = werk ? salesOfYear(werk.sales, werk.invoices, t0.slice(0, 4)) : { count: 0, cents: 0 };
 
   const spendAll = s.fixed + s.plannedSave + s.cardCarry + s.plannedSpend + s.unplanned;
   const hist = monthHistory(bookings, month, payday);
@@ -82,7 +81,6 @@ export function Dashboard() {
           </TodoGroup>
           {werk && (
             <TodoGroup title="Teilewerk">
-              <Todo ok={!noInvoice} to="/teilewerk/verkaeufe">{noInvoice ? `${noInvoice} ${noInvoice === 1 ? "Verkauf" : "Verkäufe"} ohne Rechnung` : "Alle Verkäufe abgerechnet"}</Todo>
               <Todo ok={!werk.backup.overdue} to="/mehr">{werk.backup.overdue ? "Sicherung fällig" : "Sicherung aktuell"}</Todo>
             </TodoGroup>
           )}
@@ -189,8 +187,8 @@ export function Dashboard() {
             <>
               <div className="accrow"><span>Im Lager</span><b>{lager.length} · {euro(lager.reduce((a, p) => a + p.price_cents, 0))}</b></div>
               <div className="accrow"><span>Reserviert</span><b>{werk.parts.filter((p) => p.status === "reserviert").length}</b></div>
-              <div className="accrow"><span>Ohne Rechnung</span><b className={noInvoice ? "neg" : ""}>{noInvoice}</b></div>
-              <div className="accrow"><span>Rechnungen {t0.slice(0, 4)}</span><b>{euro(umsatz)}</b></div>
+              <div className="accrow"><span>Verkäufe {t0.slice(0, 4)}</span><b>{sold.count}</b></div>
+              <div className="accrow"><span>Verkaufssumme {t0.slice(0, 4)}</span><b>{euro(sold.cents)}</b></div>
               <div className="row" style={{ marginTop: 10 }}>
                 <Link to="/teilewerk/teile/neu" className="btn small">📷 Teil erfassen</Link>
                 <Link to="/teilewerk/verkaeufe/neu" className="btn small secondary">Verkauf</Link>

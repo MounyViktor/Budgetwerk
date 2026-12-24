@@ -20,13 +20,24 @@ export function More() {
         <a href="#/fix" className="listrow menurow"><span className="row nowrap"><span className="menuicon emoji">🔁</span><span><strong>Gehalt & Fixkosten</strong><br /><span className="muted small">Budgetmonat, monatlich und jährlich</span></span></span><span className="chev">›</span></a>
       </div>
 
+      <div className="card">
+        <h3>Aktenwerk</h3>
+        <p className="muted">Dokumente scannen, Rechnungen schreiben, Verträge und Infos: eine eigene App mit eigener Sicherung.</p>
+        {/* Kein direkter Link: In der installierten App würde er in Budgetwerks Speicher aufgehen, nicht im eigenen von Aktenwerk. */}
+        <div className="actions"><button className="secondary" disabled={busy} onClick={() => run(async () => {
+          await navigator.clipboard.writeText(new URL("./aktenwerk/", window.location.href).href);
+          return "Link kopiert. Jetzt in Safari einfügen.";
+        })}>Link kopieren</button></div>
+        <p className="hint">In Safari öffnen, dort „Zum Home-Bildschirm“ wählen und Aktenwerk danach nur über sein Icon öffnen.</p>
+      </div>
+
       <SyncCard />
 
       <Reminders />
 
       <div className="card" id="sicherung">
         <h3>Datensicherung</h3>
-        <p className="muted">Eine Datei für alles: Budgetwerk (Konten, Planung, Aufgaben) und Teilewerk (Lager, Verkäufe, Rechnungen, Fotos). Alle Daten liegen nur auf diesem Gerät – speichere regelmäßig, am besten in iCloud Drive oder Dropbox.</p>
+        <p className="muted">Eine Datei für alles: Budgetwerk (Konten, Planung, Aufgaben) und Teilewerk (Lager, Verkäufe, Fotos und alte Rechnungen). Alle Daten liegen nur auf diesem Gerät – speichere regelmäßig, am besten in iCloud Drive oder Dropbox.</p>
         <div className="actions">
           <button disabled={busy} onClick={() => run(async () => {
             const b = await buildFullBackup();

@@ -41,6 +41,8 @@ export default defineConfig({
         // Die PDF-Bibliothek von Teilewerk ist groß und muss trotzdem offline da sein.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: "index.html",
+        // Aktenwerk liegt daneben im Unterordner und hat einen eigenen Service Worker.
+        navigateFallbackDenylist: [/\/aktenwerk(\/|$)/],
         // Erinnerungen (Push) – eigene kleine Datei in public/
         importScripts: ["push-sw.js"],
       },

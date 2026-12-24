@@ -7,7 +7,7 @@ import { Home } from "./pages/Home";
 import { More } from "./pages/More";
 import { PlanPage } from "./pages/Plan";
 import { TasksPage } from "./pages/Tasks";
-import { TeilewerkSection } from "./pages/Teilewerk";
+import { TeilewerkSection } from "../teilewerk/src/embed";
 import { syncRecurring } from "./lib/store";
 import { onChange as onDbChange } from "./lib/db";
 import { onSyncStatus, syncNow as syncDropbox } from "./lib/sync";
